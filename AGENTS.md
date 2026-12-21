@@ -24,12 +24,13 @@
 ## 3. Non-Negotiable Security & Compatibility Invariants
 
 1. **Path & Symlink Safety**: Workspace and audit file helpers must enforce `os.OpenRoot`, `O_NOFOLLOW`, case-insensitive `.git` rejection, and `workspace.IsSensitivePath`. Never weaken sensitive path filters.
-2. **SSRF Defense**: `envelope` HTTP clients must disable inherited proxies where required and block loopback (unless explicitly permitted by caller policy), link-local/metadata (`169.254.0.0/16`, `fd00:ec2::254`), and unsafe redirects.
-3. **Secret Redaction**: `telemetry.Redactor` must keep pinned long-lived secrets separate from FIFO entries and redact runtime secrets, tokens, cookies, auth headers, and `slog.LogValuer` values before persistence or emission.
-4. **Atomic Persistence**: Never write credentials or state with truncating `os.WriteFile`; use `atomicfile.WriteFile0600` (temp + fsync + rename + dir sync).
-5. **Backward Compatibility & Downstream Parity**:
+2. **SSRF Defense**: `envelope` HTTP clients must disable inherited proxies where required and block loopback (unless explicitly permitted by caller policy), link-local/metadata (`169.254.0.0/16`, `fd00:ec2::254`), limited broadcast (`255.255.255.255/32`), NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), deprecated/transition IPv6 (`::/96`, `fec0::/10`, `2002::/16`, `2001::/32`), and unsafe redirects.
+3. **Secret Redaction & HTTP Status Fidelity**: `telemetry.Redactor` must keep pinned long-lived secrets separate from FIFO entries and redact runtime secrets, tokens, cookies, auth headers, and `slog.LogValuer` values before persistence or emission. `statusCapturingWriter` must pass through `1xx` informational headers (excluding `101 Switching Protocols`) without locking `wroteHeader`.
+4. **Atomic Persistence & Lock Safety**: Never write credentials or state with truncating `os.WriteFile`; use `atomicfile.WriteFile0600` (temp + fsync + rename + dir sync). `AcquireDirLock` must refuse symlinks (`O_NOFOLLOW` / `ELOOP`) and non-regular files.
+5. **Git Ref/Branch Safety**: Validate untrusted refs and branch names with `gitx.IsSafeRef` / `gitx.IsSafeBranchName` before invoking bounded `git` subprocesses.
+6. **Backward Compatibility & Downstream Parity**:
    - Changes to `toolspec/catalog.go` or `toolspec/errors.go` are SSOT changes consumed by both `graft-server` (including `scripts/check-ssot-sync.sh` and `internal/protocol/tools.json`) and `graft-client` (including `protocol/tools.json`, `extensions/graft-web-plugin/shared/tools.js`, and `internal/tools/tools_ssot_test.go`).
-   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`.
+   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`. (Latest tag: `v0.1.1`; `graft-client` consumes `v0.1.1`, `graft-server` currently pins `v0.1.0`.)
 
 ## 4. Verification Gates
 
