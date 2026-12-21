@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,8 +46,9 @@ func TestHTTPMiddlewareFlushCustomNormalizerAndPanic(t *testing.T) {
 	}
 
 	defer func() {
-		if r := recover(); r != http.ErrAbortHandler {
-			t.Fatalf("expected http.ErrAbortHandler re-panic, got %v", r)
+		err, ok := recover().(error)
+		if !ok || !errors.Is(err, http.ErrAbortHandler) {
+			t.Fatalf("expected http.ErrAbortHandler re-panic, got %v", err)
 		}
 	}()
 	abortHandler := mw(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
