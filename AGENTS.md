@@ -1,0 +1,65 @@
+# Agent Guidelines — graft-common
+
+> **Project**: `github.com/dervgen/graft-common` — Zero-dependency (Go stdlib only), Apache-2.0 shared foundation module consumed by `dervgen/graft-server` (`graft-console`) and `dervgen/graft-client` (`graft-agent`).
+
+## 1. Design Philosophy & Hard Boundaries
+
+- **Go Stdlib Only (`go 1.27.4`)**: `go.mod` must have **zero** `require` blocks or external dependencies. Do not introduce third-party Go modules here.
+- **Strictly Layer 0 Shared Primitives**: Never import or reference `graft-server`, `graft-client`, internal control-plane paths, private module names (`github.com/sautille-stroke/*`), or private infrastructure IPs/secrets. Control-plane-specific behavior (such as private route normalization) must stay injected via callbacks/options (e.g., `telemetry.HTTPOptions.RouteNormalizer`).
+- **Apache-2.0 Open-Source Hygiene**: Every file, comment, test fixture, and commit must be safe for public Apache-2.0 distribution. Never commit tokens, private keys, internal IPs, or proprietary test payloads.
+- **Cross-Platform Purity**: Keep core code portable across `linux`, `darwin`, and `windows` (`CGO_ENABLED=0`). Isolate OS-specific syscalls behind build-tagged `*_unix.go`, `*_linux.go`, and `*_other.go` files.
+
+## 2. Package Layout (7 Packages)
+
+| Package | Responsibility | Key Files / Platform Splits |
+|---|---|---|
+| `atomicfile` | `0600` atomic temp-write + fsync + rename, symlink-safe bounded reads (`ReadFileNoFollow`), and Unix `DirLock`/`SyncDir` (`!unix` provides no-op `SyncDir`/`AcquireDirLock` stubs and `Lstat`+`Open` fallback) | `atomicfile.go`, `atomicfile_unix.go`, `atomicfile_other.go` |
+| `envelope` | HKDF-SHA256 + AES-256-GCM credential envelopes, master key decoding/rotation helpers, and SSRF-hardened outbound HTTP client | `envelope.go`, `http.go`, `envelope_ssrf_test.go` |
+| `gitx` | Bounded `git` subprocess helpers disabling hooks (`core.hooksPath=/dev/null`), `IsSafeRef`/`IsSafeBranchName` validators, and process-group cleanup | `gitx.go`, `procgroup_unix.go`, `procgroup_other.go` |
+| `httpx` | Unified JSON response/error envelopes and base-path normalization (`NormalizeBasePath`, `BasePathPrefixes`) | `httpx.go` |
+| `telemetry` | Secret redaction (`Redactor`), structured `slog` helpers, W3C TraceContext, Prometheus metrics, OTLP span export, HTTP middleware (`RouteNormalizer`), and local audit recorder/query store | `redact.go`, `logger.go`, `metrics.go`, `trace.go`, `http.go`, `audit.go`, `recorder.go`, `query.go`, `open_{unix,other}.go`, `proc_metrics_{linux,other}.go` |
+| `toolspec` | Shared MCP tool catalog (**29 core tools**), capability policy (`CapabilityPolicy`), and **34 `ErrorCode` constants** (`E_OK` + 33) | `catalog.go`, `errors.go`, `catalog_contract_test.go` |
+| `workspace` | Workspace models, permission modes (`read`/`write`/`exec`), sensitive-path checks (`IsSensitivePath`), safe `os.OpenRoot`/`O_NOFOLLOW` helpers, `bwrap` masking, conflict detection, and notes/fleet/review stores | `workspace.go`, `bwrap_mask.go`, `conflicts.go`, `fleet.go`, `fleet_manifest.go`, `notes.go`, `review_ledger.go`, `open_nofollow_{unix,other}.go`, `procgroup_{unix,other}.go` |
+
+## 3. Non-Negotiable Security & Compatibility Invariants
+
+1. **Path & Symlink Safety**: Workspace and audit file helpers must enforce `os.OpenRoot`, `O_NOFOLLOW`, case-insensitive `.git` rejection, and `workspace.IsSensitivePath`. Never weaken sensitive path filters.
+2. **SSRF Defense**: `envelope` HTTP clients must disable inherited proxies where required and block loopback (unless explicitly permitted by caller policy), link-local/metadata (`169.254.0.0/16`, `fd00:ec2::254`), and unsafe redirects.
+3. **Secret Redaction**: `telemetry.Redactor` must keep pinned long-lived secrets separate from FIFO entries and redact runtime secrets, tokens, cookies, auth headers, and `slog.LogValuer` values before persistence or emission.
+4. **Atomic Persistence**: Never write credentials or state with truncating `os.WriteFile`; use `atomicfile.WriteFile0600` (temp + fsync + rename + dir sync).
+5. **Backward Compatibility & Downstream Parity**:
+   - Changes to `toolspec/catalog.go` or `toolspec/errors.go` are SSOT changes consumed by both `graft-server` (including `scripts/check-ssot-sync.sh` and `internal/protocol/tools.json`) and `graft-client` (including `protocol/tools.json`, `extensions/graft-web-plugin/shared/tools.js`, and `internal/tools/tools_ssot_test.go`).
+   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`.
+
+## 4. Verification Gates
+
+```bash
+just check        # fmt-check, vet, lint (golangci-lint), test-race
+```
+
+Equivalent direct commands (when `just` is unavailable):
+
+```bash
+test -z "$(gofmt -s -l .)"
+CGO_ENABLED=0 go vet ./...
+CGO_ENABLED=0 golangci-lint run ./...
+CGO_ENABLED=1 go test -race -count=1 ./...
+```
+
+On Windows without CGO/GCC installed, run `CGO_ENABLED=0 go test -count=1 ./...` locally and run `just test-race` on Linux (`ubuntu24`) before merging code changes.
+
+## 5. Release & Consumer Bump Workflow
+
+1. Merge changes to `main` via isolated PR after `just check` passes.
+2. Tag a SemVer release (`git tag -a vX.Y.Z <sha> -m "release: vX.Y.Z" && git push origin vX.Y.Z`).
+3. Update both consumers separately:
+   - `graft-server`: `go get github.com/dervgen/graft-common@vX.Y.Z && go mod tidy && just check`
+   - `graft-client`: `go get github.com/dervgen/graft-common@vX.Y.Z && go mod tidy && just check`
+4. If `toolspec` changed, sync `protocol/tools.json` and plugin/extension tool catalogs in both downstream repositories.
+
+## 6. Git Worktree & PR Workflow
+
+- Never push directly to `main`; use isolated `git worktree` branches following `branch -> PR -> review -> merge`.
+- Conventional Commits & PR titles: `<type>(<scope>): <desc> [<model-tag>]` (no leading `[PLAN-xxxx]` prefix before `<type>`).
+- PR body line 1: `> **Operated by**: \`<model-tag>\``.
+- Format with `gofmt -s` and keep all text files UTF-8 without BOM and `LF` line endings.
