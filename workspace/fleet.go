@@ -416,7 +416,7 @@ func (s *FleetStore) Upsert(in Fleet) (Fleet, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.upsertLocked(p, in)
+	return s.upsertLocked(p, in, nil, false)
 }
 
 // Mutate atomically loads an existing Fleet (if present), applies fn, validates,
@@ -449,10 +449,10 @@ func (s *FleetStore) Mutate(id string, fn func(existing Fleet, existed bool) (Fl
 		return Fleet{}, err
 	}
 	next.ID = id
-	return s.upsertLocked(p, next)
+	return s.upsertLocked(p, next, &existing, existed)
 }
 
-func (s *FleetStore) upsertLocked(p string, in Fleet) (Fleet, error) {
+func (s *FleetStore) upsertLocked(p string, in Fleet, preloaded *Fleet, preloadedExisted bool) (Fleet, error) {
 	defaultRef := strings.TrimSpace(in.DefaultRef)
 	if defaultRef != "" && !IsSafeGitRef(defaultRef) {
 		return Fleet{}, fmt.Errorf("%w: unsafe default_ref %q", ErrFleetInvalid, defaultRef)
@@ -461,13 +461,10 @@ func (s *FleetStore) upsertLocked(p string, in Fleet) (Fleet, error) {
 	if sourceOrg != "" && (!fleetSegPattern.MatchString(sourceOrg) || strings.Contains(sourceOrg, "..")) {
 		return Fleet{}, fmt.Errorf("%w: invalid source_org %q", ErrFleetInvalid, sourceOrg)
 	}
-	if len(in.Repos) > MaxReposPerFleet {
-		return Fleet{}, fmt.Errorf("%w: repos count %d exceeds maximum %d", ErrFleetInvalid, len(in.Repos), MaxReposPerFleet)
-	}
 
 	seen := make(map[string]bool, len(in.Repos))
 	seenWSID := make(map[string]string, len(in.Repos))
-	repos := make([]FleetRepo, 0, len(in.Repos))
+	repos := make([]FleetRepo, 0, min(len(in.Repos), MaxReposPerFleet))
 	for _, r := range in.Repos {
 		norm, nErr := NormalizeFleetRepo(sourceOrg, r)
 		if nErr != nil {
@@ -476,6 +473,9 @@ func (s *FleetStore) upsertLocked(p string, in Fleet) (Fleet, error) {
 		key := strings.ToLower(norm.RepoURL)
 		if seen[key] {
 			continue
+		}
+		if len(repos) >= MaxReposPerFleet {
+			return Fleet{}, fmt.Errorf("%w: unique repos count exceeds maximum %d", ErrFleetInvalid, MaxReposPerFleet)
 		}
 		seen[key] = true
 		if norm.WorkspaceID == "" {
@@ -499,7 +499,10 @@ func (s *FleetStore) upsertLocked(p string, in Fleet) (Fleet, error) {
 	var existing Fleet
 	var existed bool
 	var err error
-	if p == "" {
+	if preloaded != nil {
+		existing = *preloaded
+		existed = preloadedExisted
+	} else if p == "" {
 		existing, existed = s.mem[in.ID]
 	} else {
 		existing, existed, err = s.readFileLocked(in.ID)
@@ -510,7 +513,10 @@ func (s *FleetStore) upsertLocked(p string, in Fleet) (Fleet, error) {
 	if !existed {
 		count := len(s.mem)
 		if p != "" {
-			entries, _ := os.ReadDir(s.dir)
+			entries, readErr := os.ReadDir(s.dir)
+			if readErr != nil {
+				return Fleet{}, fmt.Errorf("workspace: read fleets dir: %w", readErr)
+			}
 			validIDs := make([]string, 0, len(entries))
 			for _, ent := range entries {
 				if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".json") {
