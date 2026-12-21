@@ -57,6 +57,19 @@ func TestHTTPMiddlewareFlushCustomNormalizerAndPanic(t *testing.T) {
 	abortHandler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/app/healthz", nil))
 }
 
+func TestStatusCapturingWriterIgnores1xxInformational(t *testing.T) {
+	rec := httptest.NewRecorder()
+	sw := &statusCapturingWriter{ResponseWriter: rec, statusCode: http.StatusOK}
+	sw.WriteHeader(http.StatusContinue)
+	if sw.wroteHeader {
+		t.Fatal("expected 100 Continue not to finalize header state")
+	}
+	sw.WriteHeader(http.StatusCreated)
+	if !sw.wroteHeader || sw.statusCode != http.StatusCreated {
+		t.Fatalf("expected final status 201, got wrote=%v status=%d", sw.wroteHeader, sw.statusCode)
+	}
+}
+
 func TestNormalizeRouteGeneric(t *testing.T) {
 	cases := map[string]string{
 		"/app":                  "/mcp",

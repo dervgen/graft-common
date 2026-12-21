@@ -77,6 +77,9 @@ func AcquireDirLock(lockPath string) (*DirLock, error) {
 	}
 	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
 	if err != nil {
+		if errors.Is(err, syscall.ELOOP) {
+			return nil, fmt.Errorf("%w: symlink refused at %q", ErrNonRegularFile, lockPath)
+		}
 		return nil, fmt.Errorf("atomicfile: open lock file %q: %w", lockPath, err)
 	}
 	info, statErr := f.Stat()

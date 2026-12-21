@@ -35,6 +35,10 @@ func (w *statusCapturingWriter) WriteHeader(code int) {
 	if w.wroteHeader {
 		return
 	}
+	if code >= 100 && code <= 199 && code != http.StatusSwitchingProtocols {
+		w.ResponseWriter.WriteHeader(code)
+		return
+	}
 	w.statusCode = code
 	w.wroteHeader = true
 	w.ResponseWriter.WriteHeader(code)

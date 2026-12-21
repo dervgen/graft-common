@@ -74,4 +74,16 @@ func TestScanFileConflictMarkersBoundariesAndFullScan(t *testing.T) {
 	if trunc || len(recs) != 2 || recs[0].Path != "conflict.go" || recs[1].Status != "DU" {
 		t.Fatalf("unexpected unmerged parse result: recs=%+v trunc=%v", recs, trunc)
 	}
+
+	// 5. Missing separator line marks hunk Unclosed.
+	if err := os.WriteFile(filepath.Join(wsDir, "nosep.go"), []byte("<<<<<<< HEAD\n>>>>>>> main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	noSepRep, err := ScanFileConflictHunks(wsDir, "nosep.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(noSepRep.Hunks) != 1 || !noSepRep.Hunks[0].Unclosed {
+		t.Fatalf("expected missing-separator hunk to be marked Unclosed, got %+v", noSepRep)
+	}
 }

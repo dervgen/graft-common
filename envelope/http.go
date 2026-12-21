@@ -18,6 +18,10 @@ var extraBlockedDialCIDRs = mustParseCIDRs([]string{
 	"255.255.255.255/32", // limited broadcast
 	"64:ff9b::/96",       // NAT64 well-known prefix
 	"64:ff9b:1::/48",     // NAT64 local-use prefix
+	"::/96",              // deprecated IPv4-compatible IPv6
+	"fec0::/10",          // deprecated IPv6 site-local
+	"2002::/16",          // 6to4 transition prefix
+	"2001::/32",          // Teredo tunneling prefix
 })
 
 func mustParseCIDRs(raws []string) []*net.IPNet {

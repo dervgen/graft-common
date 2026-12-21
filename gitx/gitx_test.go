@@ -19,6 +19,16 @@ func TestSafeBaseArgsAndIsSafeRef(t *testing.T) {
 			t.Fatalf("expected IsSafeRef(%q) = false", bad)
 		}
 	}
+	for _, good := range []string{"main", "feat/fix-1", "release/v1.0.0"} {
+		if !IsSafeBranchName(good) {
+			t.Fatalf("expected IsSafeBranchName(%q) = true", good)
+		}
+	}
+	for _, bad := range []string{"", "HEAD", "-x", "/main", "main/", "a//b", "a..b", "a.lock", "a/.hidden", "a.", "HEAD~1", "main^", "a{b}", "a@{0}", "bad branch"} {
+		if IsSafeBranchName(bad) {
+			t.Fatalf("expected IsSafeBranchName(%q) = false", bad)
+		}
+	}
 }
 
 func TestCappedBufferAndOverflowCallback(t *testing.T) {

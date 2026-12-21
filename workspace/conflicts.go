@@ -163,6 +163,7 @@ func ScanFileConflictHunks(wsRoot, relPath string) (ConflictScanReport, error) {
 }
 
 // ScanFileConflictMarkersFull streams relPath up to MaxConflictVerifyBytes via os.OpenRoot to ensure no markers remain before rebase --continue.
+// Callers MUST inspect rep.ScanTruncated and treat truncated reports conservatively as unresolved.
 func ScanFileConflictMarkersFull(wsRoot, relPath string) (ConflictScanReport, error) {
 	return scanFileConflictMarkers(wsRoot, relPath, MaxConflictVerifyBytes, false)
 }
@@ -252,6 +253,9 @@ func scanFileConflictMarkers(wsRoot, relPath string, limitBytes int64, collectHu
 				if current != nil {
 					current.EndLine = lineNum
 					current.TheirsLabel = strings.TrimSpace(strings.TrimPrefix(trimmed, ">>>>>>>"))
+					if current.SeparatorLine == 0 {
+						current.Unclosed = true
+					}
 					appendHunk(*current)
 					current = nil
 				} else {

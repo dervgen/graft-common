@@ -27,6 +27,25 @@ func IsSafeRef(ref string) bool {
 	return safeGitRefPattern.MatchString(ref)
 }
 
+var safeGitBranchPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
+
+// IsSafeBranchName validates git branch names using strict git check-ref-format rules
+// (rejecting revision operators like ^~{}, double slashes, trailing slash/dot, .lock segments, and HEAD).
+func IsSafeBranchName(name string) bool {
+	if name == "" || name == "HEAD" || strings.HasPrefix(name, "-") || strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") {
+		return false
+	}
+	if strings.Contains(name, "..") || strings.Contains(name, "//") || strings.Contains(name, "@{") || !safeGitBranchPattern.MatchString(name) {
+		return false
+	}
+	for _, seg := range strings.Split(name, "/") {
+		if seg == "" || seg == "." || strings.HasPrefix(seg, ".") || strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, ".lock") {
+			return false
+		}
+	}
+	return true
+}
+
 // SafeBaseArgs returns git -c overrides that neutralize hook, fsmonitor, credential, ssh, diff.external, and pager execution vectors.
 func SafeBaseArgs() []string {
 	return []string{
