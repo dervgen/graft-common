@@ -16,6 +16,7 @@ import (
 
 // HTTPOptions configures HTTP tracing, RED metrics, panic recovery, and access logging.
 type HTTPOptions struct {
+	ServiceName     string
 	Logger          *slog.Logger
 	Metrics         *Metrics
 	OTLP            *OTLPExporter
@@ -29,6 +30,7 @@ type statusCapturingWriter struct {
 	statusCode   int
 	bytesWritten int
 	wroteHeader  bool
+	sent1xx      bool
 }
 
 func (w *statusCapturingWriter) WriteHeader(code int) {
@@ -36,9 +38,11 @@ func (w *statusCapturingWriter) WriteHeader(code int) {
 		return
 	}
 	if code >= 100 && code <= 199 && code != http.StatusSwitchingProtocols {
+		w.sent1xx = true
 		w.ResponseWriter.WriteHeader(code)
 		return
 	}
+	w.sent1xx = false
 	w.statusCode = code
 	w.wroteHeader = true
 	w.ResponseWriter.WriteHeader(code)
@@ -55,7 +59,9 @@ func (w *statusCapturingWriter) Write(p []byte) (int, error) {
 
 func (w *statusCapturingWriter) Flush() {
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		w.wroteHeader = true
+		if !w.sent1xx {
+			w.wroteHeader = true
+		}
 		f.Flush()
 	}
 }
@@ -67,6 +73,10 @@ func (w *statusCapturingWriter) Unwrap() http.ResponseWriter {
 // HTTPMiddleware wraps next with panic recovery, W3C TraceContext correlation, RED metrics, and structured logging.
 func HTTPMiddleware(opts HTTPOptions) func(http.Handler) http.Handler {
 	basePath := httpx.NormalizeBasePath(opts.BasePath)
+	serviceName := strings.TrimSpace(opts.ServiceName)
+	if serviceName == "" {
+		serviceName = "graft"
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
@@ -82,8 +92,8 @@ func HTTPMiddleware(opts HTTPOptions) func(http.Handler) http.Handler {
 			}
 			route := normFn(basePath, r.URL.Path)
 			if opts.Metrics != nil {
-				opts.Metrics.HTTPRequestsInFlight.Add(1, "graft")
-				defer opts.Metrics.HTTPRequestsInFlight.Add(-1, "graft")
+				opts.Metrics.HTTPRequestsInFlight.Add(1, serviceName)
+				defer opts.Metrics.HTTPRequestsInFlight.Add(-1, serviceName)
 			}
 
 			sw := &statusCapturingWriter{
@@ -91,9 +101,71 @@ func HTTPMiddleware(opts HTTPOptions) func(http.Handler) http.Handler {
 				statusCode:     http.StatusOK,
 			}
 
+			aborted := false
+			record := func() {
+				statusCode := sw.statusCode
+				if aborted && !sw.wroteHeader {
+					statusCode = 499
+				}
+				end := time.Now()
+				dur := end.Sub(start)
+				statusStr := strconv.Itoa(statusCode)
+				normMethod := NormalizeHTTPMethod(r.Method)
+				if opts.Metrics != nil {
+					opts.Metrics.HTTPRequestsTotal.Inc(serviceName, normMethod, route, statusStr)
+					opts.Metrics.HTTPRequestDuration.Observe(dur.Seconds(), serviceName, normMethod, route)
+				}
+				if opts.OTLP != nil {
+					opts.OTLP.Emit(SpanRecord{
+						TraceID:      tc.TraceID,
+						SpanID:       tc.SpanID,
+						ParentSpanID: tc.ParentSpanID,
+						Name:         normMethod + " " + route,
+						Kind:         2, // SPAN_KIND_SERVER
+						StatusCode:   statusCode,
+						StartTime:    start,
+						EndTime:      end,
+						Attrs: map[string]string{
+							"http.method":      normMethod,
+							"http.route":       route,
+							"http.status_code": statusStr,
+						},
+					})
+				}
+				if opts.Logger != nil {
+					clientIP := ""
+					if ip := ExtractEffectiveIP(r, opts.TrustProxies); ip != nil {
+						clientIP = ip.String()
+					}
+					level := slog.LevelInfo
+					switch {
+					case route == "/healthz":
+						level = slog.LevelDebug
+					case statusCode >= 500:
+						level = slog.LevelError
+					case r.Method == http.MethodGet && route == "/mcp" && statusCode == http.StatusMethodNotAllowed:
+						level = slog.LevelInfo
+					case statusCode >= 400:
+						level = slog.LevelWarn
+					}
+					opts.Logger.Log(ctx, level, "http request",
+						"method", normMethod,
+						"route", route,
+						"status", statusCode,
+						"duration_ms", dur.Milliseconds(),
+						"bytes_out", sw.bytesWritten,
+						"client_ip", clientIP,
+						"aborted", aborted,
+						"user_agent", truncateToken(r.UserAgent(), 120),
+					)
+				}
+			}
+			defer record()
+
 			defer func() {
 				if rec := recover(); rec != nil {
 					if errVal, ok := rec.(error); ok && errors.Is(errVal, http.ErrAbortHandler) {
+						aborted = true
 						panic(rec)
 					}
 					if opts.Metrics != nil {
@@ -119,60 +191,6 @@ func HTTPMiddleware(opts HTTPOptions) func(http.Handler) http.Handler {
 							"trace_id": tc.TraceID,
 						})
 					}
-				}
-
-				end := time.Now()
-				dur := end.Sub(start)
-				statusStr := strconv.Itoa(sw.statusCode)
-				normMethod := NormalizeHTTPMethod(r.Method)
-				if opts.Metrics != nil {
-					opts.Metrics.HTTPRequestsTotal.Inc("graft", normMethod, route, statusStr)
-					opts.Metrics.HTTPRequestDuration.Observe(dur.Seconds(), "graft", normMethod, route)
-				}
-				if opts.OTLP != nil {
-					opts.OTLP.Emit(SpanRecord{
-						TraceID:      tc.TraceID,
-						SpanID:       tc.SpanID,
-						ParentSpanID: tc.ParentSpanID,
-						Name:         normMethod + " " + route,
-						Kind:         2, // SPAN_KIND_SERVER
-						StatusCode:   sw.statusCode,
-						StartTime:    start,
-						EndTime:      end,
-						Attrs: map[string]string{
-							"http.method":      normMethod,
-							"http.route":       route,
-							"http.status_code": statusStr,
-						},
-					})
-				}
-				if opts.Logger != nil {
-					clientIP := ""
-					if ip := ExtractEffectiveIP(r, opts.TrustProxies); ip != nil {
-						clientIP = ip.String()
-					}
-					level := slog.LevelInfo
-					switch {
-					case route == "/healthz":
-						level = slog.LevelDebug
-					case sw.statusCode >= 500:
-						level = slog.LevelError
-					case r.Method == http.MethodGet && route == "/mcp" && sw.statusCode == http.StatusMethodNotAllowed:
-						// Streamable HTTP clients probe GET /mcp for optional server-initiated SSE streams;
-						// 405 Method Not Allowed with Allow: POST, DELETE is an expected protocol response.
-						level = slog.LevelInfo
-					case sw.statusCode >= 400:
-						level = slog.LevelWarn
-					}
-					opts.Logger.Log(ctx, level, "http request",
-						"method", normMethod,
-						"route", route,
-						"status", sw.statusCode,
-						"duration_ms", dur.Milliseconds(),
-						"bytes_out", sw.bytesWritten,
-						"client_ip", clientIP,
-						"user_agent", truncateToken(r.UserAgent(), 120),
-					)
 				}
 			}()
 

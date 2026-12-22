@@ -40,6 +40,24 @@ func TestFleetStoreAndManifestParsing(t *testing.T) {
 	if _, err := ParseFleetManifest([]byte(`[{"url":"http://insecure.example/a/b"}]`), FleetManifestOptions{}); err == nil {
 		t.Fatal("expected error for non-HTTPS manifest URL")
 	}
+	for _, badURL := range []string{
+		"https://127.0.0.1/org/repo",
+		"https://[::1]/org/repo",
+		"https://localhost/org/repo",
+		"https://localhost./org/repo",
+		"https://169.254.169.254/org/repo",
+		"https://10.0.0.1/org/repo",
+		"https://100.64.0.1/org/repo",
+	} {
+		if _, err := NormalizeFleetRepo("", FleetRepo{RepoURL: badURL}); err == nil {
+			t.Fatalf("expected NormalizeFleetRepo(%q) to fail", badURL)
+		}
+	}
+	for _, sens := range []string{".pypirc", ".pgpass", ".my.cnf", "authorized_keys", "known_hosts", "agent.token", "config/credentials.yaml"} {
+		if !IsSensitivePath(sens) {
+			t.Fatalf("expected IsSensitivePath(%q) = true", sens)
+		}
+	}
 
 	saved, err := store.Upsert(Fleet{
 		ID:        "acme-core",

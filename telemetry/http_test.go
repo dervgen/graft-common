@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -60,13 +61,38 @@ func TestHTTPMiddlewareFlushCustomNormalizerAndPanic(t *testing.T) {
 func TestStatusCapturingWriterIgnores1xxInformational(t *testing.T) {
 	rec := httptest.NewRecorder()
 	sw := &statusCapturingWriter{ResponseWriter: rec, statusCode: http.StatusOK}
-	sw.WriteHeader(http.StatusContinue)
+	sw.WriteHeader(http.StatusEarlyHints)
+	sw.Flush()
 	if sw.wroteHeader {
-		t.Fatal("expected 100 Continue not to finalize header state")
+		t.Fatal("expected 103 Early Hints + Flush not to finalize header state")
 	}
 	sw.WriteHeader(http.StatusCreated)
 	if !sw.wroteHeader || sw.statusCode != http.StatusCreated {
 		t.Fatalf("expected final status 201, got wrote=%v status=%d", sw.wroteHeader, sw.statusCode)
+	}
+}
+
+func TestHTTPMiddlewareServiceNameAndAbortMetrics(t *testing.T) {
+	m := NewMetrics()
+	mw := HTTPMiddleware(HTTPOptions{
+		ServiceName: "graft-console",
+		Metrics:     m,
+	})
+	func() {
+		defer func() {
+			_ = recover()
+		}()
+		mw(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			panic(http.ErrAbortHandler)
+		})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	}()
+	var buf bytes.Buffer
+	if err := m.Registry.RenderText(&buf); err != nil {
+		t.Fatalf("RenderText: %v", err)
+	}
+	rendered := buf.String()
+	if !strings.Contains(rendered, `service="graft-console"`) || !strings.Contains(rendered, `status_code="499"`) {
+		t.Fatalf("expected custom service label and abort 499 metric in:\n%s", rendered)
 	}
 }
 

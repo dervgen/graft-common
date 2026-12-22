@@ -347,7 +347,7 @@ func DefaultCatalog() []ToolSpec {
 				Title:           "Workspace Notes",
 				ReadOnlyHint:    boolPtr(false),
 				DestructiveHint: boolPtr(false),
-				IdempotentHint:  boolPtr(true),
+				IdempotentHint:  boolPtr(false),
 				OpenWorldHint:   boolPtr(false),
 			},
 			InputSchema: map[string]any{

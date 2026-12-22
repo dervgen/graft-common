@@ -3,6 +3,7 @@ package clock
 import (
 	"context"
 	"errors"
+	"math"
 	"sync"
 	"time"
 )
@@ -95,10 +96,14 @@ func (f *Fake) fireDueLocked() {
 		if tk.period <= 0 || tk.next.After(f.now) {
 			continue
 		}
-		// Advance next to the first tick strictly after f.now without spinning on large jumps.
+		// Advance next to the first tick strictly after f.now without overflowing on huge jumps.
 		elapsed := f.now.Sub(tk.next)
-		steps := int64(elapsed)/int64(tk.period) + 1
-		tk.next = tk.next.Add(time.Duration(steps * int64(tk.period)))
+		if elapsed == time.Duration(math.MaxInt64) && tk.next.Add(elapsed).Before(f.now) {
+			tk.next = f.now.Add(tk.period)
+		} else {
+			rem := int64(elapsed) % int64(tk.period)
+			tk.next = f.now.Add(tk.period - time.Duration(rem))
+		}
 		select {
 		case tk.ch <- f.now:
 		default:
