@@ -91,6 +91,16 @@ func TestBackoffDefaultsAndWait(t *testing.T) {
 	}
 }
 
+func TestBackoffInfFactorDefaultsSafely(t *testing.T) {
+	b := New(Config{Initial: 100 * time.Millisecond, Max: time.Second, Factor: math.Inf(1), Jitter: 0})
+	if got := b.Next(); got != 100*time.Millisecond {
+		t.Fatalf("step 0 with +Inf Factor = %v, want 100ms", got)
+	}
+	if got := b.Next(); got != 200*time.Millisecond {
+		t.Fatalf("step 1 with +Inf Factor = %v, want 200ms", got)
+	}
+}
+
 func TestBackoffNaNAndMaxInt64Bounds(t *testing.T) {
 	b1 := New(Config{Initial: time.Second, Max: 10 * time.Second, Factor: math.NaN(), Jitter: math.NaN()}).
 		WithRand(func() float64 { return math.NaN() })

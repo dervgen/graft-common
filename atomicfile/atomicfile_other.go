@@ -8,10 +8,10 @@ import (
 	"os"
 )
 
-// SyncDir is a no-op stub on non-Unix platforms.
+// SyncDir is a no-op stub on platforms other than Unix and Windows.
 func SyncDir(string) error { return nil }
 
-// ReadFileNoFollow checks Lstat and regular-file mode on non-Unix platforms.
+// ReadFileNoFollow checks Lstat and regular-file mode on platforms other than Unix and Windows.
 func ReadFileNoFollow(target string, maxBytes int64) ([]byte, error) {
 	info, err := os.Lstat(target)
 	if err != nil {
@@ -41,10 +41,10 @@ func ReadFileNoFollow(target string, maxBytes int64) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-// DirLock is a no-op stub on non-Unix platforms.
+// DirLock is a no-op stub on platforms other than Unix and Windows.
 type DirLock struct{}
 
-// AcquireDirLock is a no-op stub on non-Unix platforms.
+// AcquireDirLock is a no-op stub on platforms other than Unix and Windows.
 func AcquireDirLock(string) (*DirLock, error) { return &DirLock{}, nil }
 
 // Close is a no-op stub on non-Unix platforms.

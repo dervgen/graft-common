@@ -274,6 +274,19 @@ var sensitiveBasePatterns = []string{
 	"id_dsa",
 	"id_ecdsa",
 	"id_ed25519",
+	".pypirc",
+	".pgpass",
+	".my.cnf",
+	"authorized_keys",
+	"known_hosts",
+	"kubeconfig",
+	"*credentials*.yaml",
+	"*credentials*.yml",
+	"*credentials*.toml",
+	"*.kdbx",
+	"*.jks",
+	"*.keystore",
+	"*.token",
 }
 
 // SensitiveGitPathspecs returns git pathspec exclude rules covering top-level
@@ -363,8 +376,8 @@ func ValidateRelPath(relPath string, allowDot bool) (string, error) {
 		return "", fmt.Errorf("%w: empty relative path", ErrPathEscape)
 	}
 	if filepath.IsAbs(trimmed) || filepath.VolumeName(trimmed) != "" ||
-		strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, `\`) {
-		return "", fmt.Errorf("%w: absolute path not allowed", ErrPathEscape)
+		strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, `\`) || strings.ContainsRune(trimmed, ':') {
+		return "", fmt.Errorf("%w: absolute path or ADS not allowed", ErrPathEscape)
 	}
 
 	slash := strings.ReplaceAll(trimmed, `\`, "/")
@@ -377,6 +390,9 @@ func ValidateRelPath(relPath string, allowDot bool) (string, error) {
 	}
 	if cleaned == ".." || strings.HasPrefix(cleaned, "../") || strings.HasPrefix(cleaned, "/") {
 		return "", fmt.Errorf("%w: %q", ErrPathEscape, relPath)
+	}
+	if hasReservedWindowsDeviceSegment(cleaned) {
+		return "", fmt.Errorf("%w: reserved device name in %q", ErrPathEscape, relPath)
 	}
 	if IsGitInternal(cleaned) {
 		return "", fmt.Errorf("%w: %q", ErrGitDirProtected, relPath)
@@ -696,11 +712,33 @@ func wrapRootError(err error, relPath string) error {
 	return fmt.Errorf("workspace: access %q: %w", relPath, err)
 }
 
-// IsGitInternal reports whether any path segment refers to a .git directory (case-insensitive).
+func normalizeWinSegment(seg string) string {
+	base, _, _ := strings.Cut(seg, ":")
+	return strings.TrimRight(base, ". ")
+}
+
+func hasReservedWindowsDeviceSegment(cleaned string) bool {
+	for _, seg := range strings.Split(cleaned, "/") {
+		base := normalizeWinSegment(seg)
+		if base == "" {
+			continue
+		}
+		stem, _, _ := strings.Cut(base, ".")
+		switch strings.ToUpper(stem) {
+		case "CON", "PRN", "AUX", "NUL",
+			"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+			"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+			return true
+		}
+	}
+	return false
+}
+
+// IsGitInternal reports whether any path segment refers to a .git directory (case-insensitive, stripping NTFS ADS and trailing dots/spaces).
 func IsGitInternal(cleaned string) bool {
 	slash := strings.ReplaceAll(cleaned, `\`, "/")
 	for _, seg := range strings.Split(slash, "/") {
-		if strings.EqualFold(seg, ".git") {
+		if strings.EqualFold(normalizeWinSegment(seg), ".git") {
 			return true
 		}
 	}
@@ -714,7 +752,11 @@ func IsSensitivePath(cleaned string) bool {
 		if seg == "" || seg == "." {
 			continue
 		}
-		if isSensitiveSegment(strings.ToLower(seg)) {
+		trimmed := normalizeWinSegment(seg)
+		if trimmed == "" || trimmed == "." {
+			continue
+		}
+		if isSensitiveSegment(strings.ToLower(trimmed)) {
 			return true
 		}
 	}

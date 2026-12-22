@@ -48,14 +48,40 @@ func TestFleetStoreAndManifestParsing(t *testing.T) {
 		"https://169.254.169.254/org/repo",
 		"https://10.0.0.1/org/repo",
 		"https://100.64.0.1/org/repo",
+		"https://[fe80::1%25eth0]/org/repo",
+		"https://2130706433/org/repo",
+		"https://0x7f000001/org/repo",
+		"https://127.1/org/repo",
+		"https://0177.0.0.1/org/repo",
+		"https://0x7f.0.0.1/org/repo",
+		"https://127.0.0.1./org/repo",
+		"https://127.0.0.1../org/repo",
+		"https://localhost../org/repo",
+		"https://0177.0.0.1./org/repo",
 	} {
 		if _, err := NormalizeFleetRepo("", FleetRepo{RepoURL: badURL}); err == nil {
 			t.Fatalf("expected NormalizeFleetRepo(%q) to fail", badURL)
 		}
 	}
-	for _, sens := range []string{".pypirc", ".pgpass", ".my.cnf", "authorized_keys", "known_hosts", "agent.token", "config/credentials.yaml"} {
+	if r, err := NormalizeFleetRepo("", FleetRepo{RepoURL: "https://[2606:4700:4700::1111]/org/repo"}); err != nil || r.RepoURL != "https://[2606:4700:4700::1111]/org/repo" {
+		t.Fatalf("expected public IPv6 preserved with brackets, got %+v err=%v", r, err)
+	}
+	if _, err := NormalizeFleetRepo("", FleetRepo{RepoURL: "https://123.example.com/org/repo"}); err != nil {
+		t.Fatalf("expected numeric-label domain allowed: %v", err)
+	}
+	for _, sens := range []string{".pypirc", ".pgpass", ".my.cnf", "authorized_keys", "known_hosts", "agent.token", "config/credentials.yaml", ".env.", ".env ", ".env::$DATA", "id_rsa.", "secrets.pem ", "sub/id_rsa:stream"} {
 		if !IsSensitivePath(sens) {
 			t.Fatalf("expected IsSensitivePath(%q) = true", sens)
+		}
+	}
+	for _, gitPath := range []string{".git/config", ".git./config", ".git /hooks/pre-commit", "sub/.GIT./HEAD", ".git::$DATA/config", "sub/.git:$INDEX_ALLOCATION/HEAD"} {
+		if !IsGitInternal(gitPath) {
+			t.Fatalf("expected IsGitInternal(%q) = true", gitPath)
+		}
+	}
+	for _, badRel := range []string{"NUL", "sub/CON.txt", "COM1", ".env::$DATA", "foo:bar"} {
+		if _, err := ValidateRelPath(badRel, false); err == nil {
+			t.Fatalf("expected ValidateRelPath(%q) to fail", badRel)
 		}
 	}
 

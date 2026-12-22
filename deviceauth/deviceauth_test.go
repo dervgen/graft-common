@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestGenerateAndValidateCodes(t *testing.T) {
@@ -146,6 +147,31 @@ func TestParseAPIErrorAndFatalAuth(t *testing.T) {
 	errBigJSON := ParseAPIError(http.StatusBadRequest, []byte(bigJSON))
 	if len(errBigJSON.Message) > maxAPIErrorMessageBytes || !strings.HasSuffix(errBigJSON.Message, "...[truncated]") {
 		t.Fatalf("expected truncated JSON message <= %d bytes, got len=%d", maxAPIErrorMessageBytes, len(errBigJSON.Message))
+	}
+	if got := truncateUTF8("abcdef0123456789xyz", 6); got != "abcdef" {
+		t.Fatalf("truncateUTF8 small maxBytes = %q (len=%d), want abcdef", got, len(got))
+	}
+	if got := truncateUTF8("abc", 0); got != "" {
+		t.Fatalf("truncateUTF8(0) = %q, want empty", got)
+	}
+	if got := truncateUTF8("中中中中", 5); got != "中" {
+		t.Fatalf("truncateUTF8 multi-byte small maxBytes = %q, want 中", got)
+	}
+	if got := truncateUTF8("\xed\xa0\x80\xff\xfe", 2); len(got) > 2 || !utf8.ValidString(got) {
+		t.Fatalf("truncateUTF8 invalid multi-byte = %q (len=%d)", got, len(got))
+	}
+	if got := truncateUTF8("ok-\xe4\xb8-"+strings.Repeat("a", 50), 30); len(got) > 30 || !utf8.ValidString(got) {
+		t.Fatalf("truncateUTF8 invalid UTF-8 = %q (len=%d)", got, len(got))
+	}
+	if !utf8.ValidString(errHTML.Message) {
+		t.Fatalf("ParseAPIError HTML message invalid UTF-8: %q", errHTML.Message)
+	}
+	bigCode := `{"error":"` + strings.Repeat("E", 512) + `"}`
+	if errCode := ParseAPIError(http.StatusBadRequest, []byte(bigCode)); len(errCode.Code) > 128 {
+		t.Fatalf("expected bounded APIError.Code <= 128, got %d", len(errCode.Code))
+	}
+	if err := NewClient("1").DoJSON(context.Background(), http.MethodPost, "http://example.com/start", "secret", nil, nil); err == nil {
+		t.Fatal("expected DoJSON to reject plaintext non-loopback http://")
 	}
 }
 

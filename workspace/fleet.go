@@ -170,14 +170,19 @@ func NormalizeFleetRepo(defaultOwner string, in FleetRepo) (FleetRepo, error) {
 	}
 	host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(u.Hostname())), ".")
 	parts := strings.Split(strings.Trim(strings.TrimSpace(u.Path), "/"), "/")
-	if host == "" || len(parts) != 2 {
-		return FleetRepo{}, fmt.Errorf("%w: repo_url %q path must be /<owner>/<repo>", ErrFleetInvalid, rawURL)
+	if host == "" || strings.HasSuffix(host, ".") || strings.Contains(host, "..") || len(parts) != 2 {
+		return FleetRepo{}, fmt.Errorf("%w: repo_url %q host or path /<owner>/<repo> invalid", ErrFleetInvalid, rawURL)
 	}
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return FleetRepo{}, fmt.Errorf("%w: loopback host %q is forbidden in repo_url", ErrFleetInvalid, host)
 	}
+	if strings.Contains(host, "%") {
+		return FleetRepo{}, fmt.Errorf("%w: scoped IPv6 zone identifier %q is forbidden in repo_url", ErrFleetInvalid, host)
+	}
 	if ip := net.ParseIP(host); ip != nil && envelope.IsDisallowedDialIP(ip) {
 		return FleetRepo{}, fmt.Errorf("%w: restricted IP %q is forbidden in repo_url", ErrFleetInvalid, host)
+	} else if ip == nil && isNumericOrHexHost(host) {
+		return FleetRepo{}, fmt.Errorf("%w: non-canonical numeric IP host %q is forbidden in repo_url", ErrFleetInvalid, host)
 	}
 	owner := parts[0]
 	name := strings.TrimSuffix(parts[1], ".git")
@@ -195,8 +200,12 @@ func NormalizeFleetRepo(defaultOwner string, in FleetRepo) (FleetRepo, error) {
 		tags = tags[:maxFleetTags]
 	}
 
+	urlHost := host
+	if strings.Contains(host, ":") {
+		urlHost = "[" + host + "]"
+	}
 	canonicalRepo := owner + "/" + name
-	canonicalURL := "https://" + host + "/" + owner + "/" + name
+	canonicalURL := "https://" + urlHost + "/" + owner + "/" + name
 	return FleetRepo{
 		Repo:        canonicalRepo,
 		RepoURL:     canonicalURL,
@@ -207,6 +216,38 @@ func NormalizeFleetRepo(defaultOwner string, in FleetRepo) (FleetRepo, error) {
 		WorkspaceID: strings.TrimSpace(in.WorkspaceID),
 		Tags:        tags,
 	}, nil
+}
+
+// isNumericOrHexHost reports whether every dot-separated label is pure decimal digits or 0x hex,
+// catching non-canonical IPv4 literals (e.g. 2130706433, 0x7f000001, 127.1, 0177.0.0.1).
+func isNumericOrHexHost(host string) bool {
+	labels := strings.Split(host, ".")
+	if len(labels) == 0 || len(labels) > 4 {
+		return false
+	}
+	for _, lbl := range labels {
+		if lbl == "" {
+			return false
+		}
+		if strings.HasPrefix(lbl, "0x") || strings.HasPrefix(lbl, "0X") {
+			if len(lbl) == 2 {
+				return false
+			}
+			for i := 2; i < len(lbl); i++ {
+				c := lbl[i]
+				if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
+					return false
+				}
+			}
+			continue
+		}
+		for i := 0; i < len(lbl); i++ {
+			if lbl[i] < '0' || lbl[i] > '9' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func normalizeFleetTags(raw []string) []string {

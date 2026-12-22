@@ -19,6 +19,7 @@ const (
 	errNotLocked            = syscall.Errno(158)
 	fileAttributeReparse    = 0x00000400
 	fileFlagOpenReparse     = 0x00200000
+	fileTypeDisk            = 0x0001
 )
 
 var (
@@ -26,6 +27,11 @@ var (
 	procLockFileEx   = modKernel32.NewProc("LockFileEx")
 	procUnlockFileEx = modKernel32.NewProc("UnlockFileEx")
 )
+
+func isDiskFileHandle(h syscall.Handle) bool {
+	ft, err := syscall.GetFileType(h)
+	return err == nil && ft == fileTypeDisk
+}
 
 // SyncDir is a no-op on Windows (rename durability is handled by NTFS metadata journaling).
 func SyncDir(string) error { return nil }
@@ -38,6 +44,9 @@ func ReadFileNoFollow(target string, maxBytes int64) ([]byte, error) {
 	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%w: %q is mode %s", ErrNonRegularFile, target, info.Mode())
+	}
+	if maxBytes > 0 && info.Size() > maxBytes {
+		return nil, fmt.Errorf("%w: %q exceeds %d bytes", ErrFileTooLarge, target, maxBytes)
 	}
 	p, err := syscall.UTF16PtrFromString(target)
 	if err != nil {
@@ -60,9 +69,9 @@ func ReadFileNoFollow(target string, maxBytes int64) ([]byte, error) {
 		_ = syscall.CloseHandle(h)
 		return nil, infoErr
 	}
-	if fi.FileAttributes&fileAttributeReparse != 0 || fi.FileAttributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0 {
+	if !isDiskFileHandle(h) || fi.FileAttributes&fileAttributeReparse != 0 || fi.FileAttributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0 {
 		_ = syscall.CloseHandle(h)
-		return nil, fmt.Errorf("%w: symlink/reparse point refused at %q", ErrNonRegularFile, target)
+		return nil, fmt.Errorf("%w: symlink/reparse point or non-disk handle refused at %q", ErrNonRegularFile, target)
 	}
 	f := os.NewFile(uintptr(h), target)
 	defer func() { _ = f.Close() }()
@@ -118,9 +127,9 @@ func AcquireDirLock(lockPath string) (*DirLock, error) {
 		_ = syscall.CloseHandle(h)
 		return nil, fmt.Errorf("atomicfile: stat lock file %q: %w", lockPath, infoErr)
 	}
-	if fi.FileAttributes&fileAttributeReparse != 0 || fi.FileAttributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0 {
+	if !isDiskFileHandle(h) || fi.FileAttributes&fileAttributeReparse != 0 || fi.FileAttributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0 {
 		_ = syscall.CloseHandle(h)
-		return nil, fmt.Errorf("%w: lock file %q is not a regular file", ErrNonRegularFile, lockPath)
+		return nil, fmt.Errorf("%w: lock file %q is not a regular disk file", ErrNonRegularFile, lockPath)
 	}
 	var ol syscall.Overlapped
 	r1, _, callErr := procLockFileEx.Call(
