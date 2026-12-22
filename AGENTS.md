@@ -9,13 +9,14 @@
 - **Apache-2.0 Open-Source Hygiene**: Every file, comment, test fixture, and commit must be safe for public Apache-2.0 distribution. Never commit tokens, private keys, internal IPs, or proprietary test payloads.
 - **Cross-Platform Purity**: Keep core code portable across `linux`, `darwin`, and `windows` (`CGO_ENABLED=0`). Isolate OS-specific syscalls behind build-tagged `*_unix.go`, `*_linux.go`, `*_freebsd.go`, `*_windows.go`, and `*_other.go` files.
 
-## 2. Package Layout (10 Packages)
+## 2. Package Layout (11 Packages)
 
 | Package | Responsibility | Key Files / Platform Splits |
 |---|---|---|
 | `atomicfile` | `0600` atomic temp-write + fsync + rename, symlink-safe bounded reads (`ReadFileNoFollow`), and Unix `DirLock`/`SyncDir` (`!unix` provides no-op `SyncDir`/`AcquireDirLock` stubs and `Lstat`+`Open` fallback) | `atomicfile.go`, `atomicfile_unix.go`, `atomicfile_other.go` |
 | `backoff` | Overflow-safe exponential backoff with capped symmetric jitter, explicit `Reset()`, and context-aware `Wait()` | `backoff.go`, `backoff_test.go` |
 | `clock` | Minimal `Clock`/`Timer`/`Ticker` abstraction with `Real()` and deterministic `Fake` clock (`Advance`, `Set`, `AwaitWaiters`) | `clock.go`, `fake.go`, `clock_test.go` |
+| `deviceauth` | RFC 8628-style Device Code generation/validation (`XXXX-XXXX`), SHA-256 token digest/constant-time matching, non-loopback HTTPS URL checks, structured `APIError`/`IsFatalAuthError`, redirect-disabled `Client` (`Start`/`PollOnce`/`Poll`/`Revoke`), and `WriteDeviceError` | `code.go`, `errors.go`, `client.go`, `http.go`, `deviceauth_test.go` |
 | `diskfree` | Cross-platform available filesystem byte probing (`AvailableBytes`) using stdlib syscalls only | `diskfree.go`, `diskfree_{unix,windows,other}.go` |
 | `envelope` | HKDF-SHA256 + AES-256-GCM credential envelopes, master key decoding/rotation helpers, and SSRF-hardened outbound HTTP client | `envelope.go`, `http.go`, `envelope_ssrf_test.go` |
 | `gitx` | Bounded `git` subprocess helpers disabling hooks (`core.hooksPath=/dev/null`), `IsSafeRef`/`IsSafeBranchName` validators, and process-group cleanup | `gitx.go`, `procgroup_unix.go`, `procgroup_other.go` |
@@ -33,7 +34,7 @@
 5. **Git Ref/Branch Safety**: Validate untrusted refs and branch names with `gitx.IsSafeRef` / `gitx.IsSafeBranchName` before invoking bounded `git` subprocesses.
 6. **Backward Compatibility & Downstream Parity**:
    - Changes to `toolspec/catalog.go` or `toolspec/errors.go` are SSOT changes consumed by both `graft-server` (including `scripts/check-ssot-sync.sh` and `internal/protocol/tools.json`) and `graft-client` (including `protocol/tools.json`, `extensions/graft-web-plugin/shared/tools.js`, and `internal/tools/tools_ssot_test.go`).
-   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`. (Latest release target: `v0.2.1`.)
+   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`. (Latest release target: `v0.3.0`.)
 
 ## 4. Verification Gates
 
