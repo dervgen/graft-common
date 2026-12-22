@@ -857,7 +857,13 @@ func NewMetrics() *Metrics {
 	}
 	// Pre-initialize alertable counter label series at 0 so Prometheus increase() detects the very first event.
 	m.SecurityDenialsTotal.EnsureSeries("oauth_refresh_reuse")
-	for _, comp := range []string{"http", "run_command", "ssh_exec", "colab_exec"} {
+	for _, comp := range []string{
+		"http",
+		"run_tests", "run_check", "format_code", "build_project",
+		"run_recipe", "manage_deps", "run_custom",
+		"ssh_run_task", "colab_run_task",
+		"run_command", "ssh_exec", "colab_exec",
+	} {
 		m.PanicsTotal.EnsureSeries(comp)
 	}
 	for _, reason := range []string{"prep", "runtime", "missing"} {

@@ -103,7 +103,7 @@ func DefaultCatalog() []ToolSpec {
 					"ref":                 map[string]any{"type": "string", "description": "Optional git branch, tag, or commit ref when forking by repo."},
 					"purpose":             map[string]any{"type": "string", "description": "Concise task label derived from the conversation context (e.g. 'fix-oauth-redirect')."},
 					"mode":                map[string]any{"type": "string", "enum": []string{"read", "write", "exec"}, "description": "Requested workspace mode (cannot exceed source workspace or token ceiling)."},
-					"ro_deps":             map[string]any{"type": "array", "description": "Optional read-only companion workspaces ('<workspace_id>' or '<workspace_id>:<mount_name>') mounted under /workspace/<name> in run_command alongside /workspace/<repo>.", "items": map[string]any{"type": "string"}},
+					"ro_deps":             map[string]any{"type": "array", "description": "Optional read-only companion workspaces ('<workspace_id>' or '<workspace_id>:<mount_name>') mounted under /workspace/<name> in local sandbox exec tools (run_tests, run_check, format_code, build_project, run_recipe, manage_deps, run_custom) alongside /workspace/<repo>.", "items": map[string]any{"type": "string"}},
 					"fetch":               map[string]any{"type": "boolean", "description": "When true, fetch the latest upstream commits from GitHub before creating the session workspace (requires a configured repository URL / GitHub key)."},
 					"force_new":           map[string]any{"type": "boolean", "description": "Force creating a new session workspace even if the active MCP session already bound one."},
 				},

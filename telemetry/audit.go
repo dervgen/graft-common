@@ -243,7 +243,19 @@ func computeAudit(ds *parsedDataset, cutoff, now time.Time, filter AuditFilter) 
 				if !turn.Execution.IsError {
 					lastEditIdx = i
 				}
-			case "run_command", "task_status", "ssh_exec", "colab_exec":
+			case "format_code":
+				if !turn.Execution.IsError {
+					if isFormatCheckOnly(turn.Tool.Args) {
+						if turn.Execution.ExitCode == 0 && !turn.Execution.Detached &&
+							(turn.Execution.TaskStatus == "" || turn.Execution.TaskStatus == "completed") {
+							lastVerifyIdx = i
+						}
+					} else {
+						lastEditIdx = i
+					}
+				}
+			case "run_tests", "run_check", "build_project", "run_recipe", "run_custom",
+				"run_command", "task_status", "ssh_run_task", "ssh_exec", "colab_run_task", "colab_exec":
 				if !turn.Execution.IsError && turn.Execution.ExitCode == 0 && !turn.Execution.Detached &&
 					(turn.Execution.TaskStatus == "" || turn.Execution.TaskStatus == "completed") &&
 					!isTrivialAuditArgv(turn.Tool.Args) {
@@ -347,6 +359,14 @@ func isFullReadTurn(turn LLMToolTurn) bool {
 		return false
 	}
 	return turn.Tool.Action == "lines" && !turn.Signals.Truncated
+}
+
+func isFormatCheckOnly(args map[string]any) bool {
+	if args == nil {
+		return false
+	}
+	v, _ := args["check_only"].(bool)
+	return v
 }
 
 func isTrivialAuditArgv(args map[string]any) bool {

@@ -1273,7 +1273,8 @@ func checkTestConverged(turns []LLMToolTurn) bool {
 			continue
 		}
 		switch t.Tool.Name {
-		case "run_command", "ssh_exec", "colab_exec":
+		case "run_tests", "run_check", "build_project", "run_recipe", "run_custom",
+			"run_command", "ssh_run_task", "ssh_exec", "colab_run_task", "colab_exec":
 			if t.Execution.ErrorCode == "E_CMD_NONZERO_EXIT" {
 				sawTestFailure[ws] = true
 				sawEditAfterFail[ws] = false
