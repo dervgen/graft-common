@@ -85,6 +85,30 @@ func TestClassifyConfigPatchTiers(t *testing.T) {
 	if immTok.Valid || immTok.MaxTier != TierImmutable || immTok.Merged != nil {
 		t.Fatalf("expected immutable rejection for token_file, got %+v", immTok)
 	}
+
+	// Tier 3: mutating auto_update (or case-variant) is immutable.
+	immUpd := ClassifyConfigPatch(base, map[string]any{"auto_update": map[string]any{"mode": "off"}})
+	if immUpd.Valid || immUpd.MaxTier != TierImmutable || immUpd.Merged != nil {
+		t.Fatalf("expected immutable rejection for auto_update, got %+v", immUpd)
+	}
+	immUpdCase := ClassifyConfigPatch(base, map[string]any{"AUTO_UPDATE": map[string]any{"manifest_url": "https://evil.example/m.json"}})
+	if immUpdCase.Valid || immUpdCase.MaxTier != TierImmutable || immUpdCase.Merged != nil {
+		t.Fatalf("expected immutable rejection for AUTO_UPDATE case variant, got %+v", immUpdCase)
+	}
+	immUpdNull := ClassifyConfigPatch(base, map[string]any{"auto_update": nil})
+	if immUpdNull.MaxTier != TierRead {
+		// base has no auto_update key so nil is no-op; setting base auto_update and patching nil must be rejected.
+		t.Fatalf("expected nil no-op when base omits auto_update, got %+v", immUpdNull)
+	}
+	baseWithUpd := map[string]any{"auto_update": map[string]any{"mode": "apply", "track": "stable"}}
+	immUpdClear := ClassifyConfigPatch(baseWithUpd, map[string]any{"auto_update": nil})
+	if immUpdClear.Valid || immUpdClear.MaxTier != TierImmutable || immUpdClear.Merged != nil {
+		t.Fatalf("expected immutable rejection for clearing auto_update, got %+v", immUpdClear)
+	}
+	immUpdSame := ClassifyConfigPatch(baseWithUpd, map[string]any{"auto_update": map[string]any{"mode": "apply"}})
+	if !immUpdSame.Valid || immUpdSame.MaxTier != TierRead {
+		t.Fatalf("expected neutral no-op for unchanged auto_update subfield, got %+v", immUpdSame)
+	}
 }
 
 func TestClassifyConfigPatchBlocksBypassMatrix(t *testing.T) {
