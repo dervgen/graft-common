@@ -1,0 +1,139 @@
+package toolspec
+
+import (
+	"context"
+	"crypto/x509"
+	"errors"
+	"net/http"
+	"runtime/debug"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestFailureInfoValidationAndSanitize(t *testing.T) {
+	if !IsValidDomain("github") || !IsValidDomain("github:acc_1") || !IsValidDomain("plugin:playwright") {
+		t.Fatal("expected valid domains to pass")
+	}
+	if IsValidDomain("github:") || IsValidDomain("evil:../../x") || IsValidDomain("unknown:a") {
+		t.Fatal("expected invalid domains to fail")
+	}
+	if !IsValidErrorClass(ErrClassRateLimited) || IsValidErrorClass("not_a_class") {
+		t.Fatal("unexpected IsValidErrorClass behavior")
+	}
+
+	rem := -5
+	raw := FailureInfo{
+		Domain:          "BOGUS",
+		ErrorClass:      "made_up",
+		HTTPStatus:      999,
+		RetryAfterMS:    -10,
+		RateLimitRemain: &rem,
+		AgentState:      "INVALID STATE!",
+		Hint:            strings.Repeat("a", MaxFailureHintRunes+50) + "\x00\x07",
+	}
+	got := raw.Sanitize()
+	if got.Domain != DomainLocalEnv || got.ErrorClass != ErrClassUnknown {
+		t.Fatalf("unexpected sanitized domain/class: %+v", got)
+	}
+	if got.HTTPStatus != 0 || got.RetryAfterMS != 0 || *got.RateLimitRemain != 0 || got.AgentState != "" {
+		t.Fatalf("unexpected sanitized fields: %+v", got)
+	}
+	if len([]rune(got.Hint)) != MaxFailureHintRunes {
+		t.Fatalf("expected hint truncated to %d runes, got %d", MaxFailureHintRunes, len([]rune(got.Hint)))
+	}
+}
+
+func TestClassifyHTTPFailure(t *testing.T) {
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	reset := strconv.FormatInt(now.Add(5*time.Minute).Unix(), 10)
+
+	f401 := ClassifyHTTPFailure("github:acc1", http.StatusUnauthorized, "", "", "", "bad creds", now)
+	if f401.ErrorClass != ErrClassAuthInvalid || f401.Retryable || f401.Domain != DomainGitHub {
+		t.Fatalf("401 mismatch: %+v", f401)
+	}
+
+	fRL := ClassifyHTTPFailure(DomainGitHub, http.StatusForbidden, "0", "", reset, "rate limit", now)
+	if fRL.ErrorClass != ErrClassRateLimited || fRL.Retryable || fRL.RetryAfterMS < 299000 || fRL.RateLimitRemain == nil || *fRL.RateLimitRemain != 0 {
+		t.Fatalf("rate limit mismatch: %+v", fRL)
+	}
+
+	fSSO := ClassifyHTTPFailure(DomainGitHub, http.StatusForbidden, "4999", "", "", "Resource protected by organization SAML enforcement", now)
+	if fSSO.ErrorClass != ErrClassPermissionDenied || !strings.Contains(fSSO.Hint, "SAML/SSO") {
+		t.Fatalf("sso mismatch: %+v", fSSO)
+	}
+
+	f429 := ClassifyHTTPFailure(DomainGitLab, http.StatusTooManyRequests, "", "12", "", "", now)
+	if f429.ErrorClass != ErrClassRateLimited || f429.RetryAfterMS != 12000 {
+		t.Fatalf("429 mismatch: %+v", f429)
+	}
+
+	f503 := ClassifyHTTPFailure(DomainGitHub, http.StatusServiceUnavailable, "", "", "", "", now)
+	if f503.ErrorClass != ErrClassUpstream5xx || !f503.Retryable {
+		t.Fatalf("503 mismatch: %+v", f503)
+	}
+
+	fPortal := ClassifyHTTPFailure(DomainConsoleHTTP, http.StatusOK, "", "", "", "<!DOCTYPE html><html>login</html>", now)
+	if fPortal.ErrorClass != ErrClassCaptivePortal || fPortal.Retryable {
+		t.Fatalf("captive portal mismatch: %+v", fPortal)
+	}
+}
+
+func TestClassifyTransportAndGitStderr(t *testing.T) {
+	if got := ClassifyTransportError(DomainGitHub, context.DeadlineExceeded); got.ErrorClass != ErrClassTimeout || !got.Retryable {
+		t.Fatalf("timeout mismatch: %+v", got)
+	}
+	if got := ClassifyTransportError(DomainGitHub, x509.UnknownAuthorityError{}); got.ErrorClass != ErrClassTLSError || got.Retryable {
+		t.Fatalf("tls mismatch: %+v", got)
+	}
+	if got := ClassifyTransportError(DomainGitHub, errors.New("dial tcp: lookup api.github.com: no such host")); got.ErrorClass != ErrClassNetworkUnreachable || !got.Retryable {
+		t.Fatalf("dns mismatch: %+v", got)
+	}
+
+	gitCases := []struct {
+		stderr    string
+		wantClass string
+		wantRetry bool
+	}{
+		{"fatal: Authentication failed for 'https://github.com/a/b.git/'", ErrClassAuthInvalid, false},
+		{"remote: Write access to repository not granted.", ErrClassPermissionDenied, false},
+		{"remote: Repository not found.", ErrClassNotFound, false},
+		{"fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com", ErrClassNetworkUnreachable, true},
+		{"fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: unable to get local issuer certificate", ErrClassTLSError, false},
+		{"error: The requested URL returned error: 503", ErrClassUpstream5xx, true},
+		{"fatal: HTTP error 429 rate limit exceeded", ErrClassRateLimited, false},
+	}
+	for _, tc := range gitCases {
+		got := ClassifyGitStderr(DomainGitHub, tc.stderr)
+		if got.ErrorClass != tc.wantClass || got.Retryable != tc.wantRetry {
+			t.Errorf("ClassifyGitStderr(%q) = (%s, retry=%v), want (%s, retry=%v)", tc.stderr, got.ErrorClass, got.Retryable, tc.wantClass, tc.wantRetry)
+		}
+	}
+}
+
+func TestCaptureCrashFingerprintAndStrictReadOnly(t *testing.T) {
+	fp := CaptureCrashFingerprint(errors.New("runtime error: invalid memory address or nil pointer dereference"), debug.Stack(), nil)
+	if fp.ErrorType != "nil_pointer" {
+		t.Fatalf("expected nil_pointer, got %q", fp.ErrorType)
+	}
+	if len(fp.TopFrames) == 0 || len(fp.TopFrames) > MaxCrashFrames {
+		t.Fatalf("unexpected frame count: %d", len(fp.TopFrames))
+	}
+	for _, frame := range fp.TopFrames {
+		if strings.Contains(frame, "\\") || strings.Contains(frame, "/Users/") || strings.Contains(frame, "C:/") {
+			t.Fatalf("frame leaked full host path: %q", frame)
+		}
+	}
+
+	// Strict read-only must include read_file/list_agents/get_agent_diagnostics
+	// and strictly EXCLUDE init_workspace_env and mutating tools.
+	if !IsStrictReadOnlyByName("read_file") || !IsStrictReadOnlyByName("list_agents") || !IsStrictReadOnlyByName("get_agent_diagnostics") {
+		t.Fatal("expected read-only tools to return true")
+	}
+	for _, mutating := range []string{"init_workspace_env", "edit_file", "run_command", "github_submit_pr", "github_merge_pr", "select_agent", "unknown_tool"} {
+		if IsStrictReadOnlyByName(mutating) {
+			t.Errorf("IsStrictReadOnlyByName(%q) = true, want false", mutating)
+		}
+	}
+}
