@@ -17,6 +17,9 @@ func availableBytes(path string) (uint64, error) {
 	if bsize <= 0 {
 		return 0, errors.New("diskfree: filesystem reported non-positive block size")
 	}
+	if int64(st.Bavail) <= 0 { //nolint:unconvert // st.Bavail signedness varies across Unix targets
+		return 0, nil
+	}
 	bavail := uint64(st.Bavail) //nolint:unconvert // st.Bavail width varies across Unix targets
 	ubsize := uint64(bsize)
 	if bavail > math.MaxUint64/ubsize {

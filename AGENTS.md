@@ -13,11 +13,11 @@
 
 | Package | Responsibility | Key Files / Platform Splits |
 |---|---|---|
-| `atomicfile` | `0600` atomic temp-write + fsync + rename, symlink-safe bounded reads (`ReadFileNoFollow`), and Unix `DirLock`/`SyncDir` (`!unix` provides no-op `SyncDir`/`AcquireDirLock` stubs and `Lstat`+`Open` fallback) | `atomicfile.go`, `atomicfile_unix.go`, `atomicfile_other.go` |
+| `atomicfile` | `0600` atomic temp-write + fsync + rename, symlink-safe bounded reads (`ReadFileNoFollow`), and `DirLock`/`SyncDir` (`atomicfile_windows.go` uses `LockFileEx`, `FILE_FLAG_OPEN_REPARSE_POINT`, and `FILE_TYPE_DISK`; `atomicfile_other.go` covers `!unix && !windows`) | `atomicfile.go`, `atomicfile_unix.go`, `atomicfile_windows.go`, `atomicfile_windows_test.go`, `atomicfile_other.go` |
 | `backoff` | Overflow-safe exponential backoff with capped symmetric jitter, explicit `Reset()`, and context-aware `Wait()` | `backoff.go`, `backoff_test.go` |
 | `clock` | Minimal `Clock`/`Timer`/`Ticker` abstraction with `Real()` and deterministic `Fake` clock (`Advance`, `Set`, `AwaitWaiters`) | `clock.go`, `fake.go`, `clock_test.go` |
 | `deviceauth` | RFC 8628-style Device Code generation/validation (`XXXX-XXXX`), SHA-256 token digest/constant-time matching, non-loopback HTTPS URL checks, structured `APIError`/`IsFatalAuthError`, redirect-disabled `Client` (`Start`/`PollOnce`/`Poll`/`Revoke`), and `WriteDeviceError` | `code.go`, `errors.go`, `client.go`, `http.go`, `deviceauth_test.go` |
-| `diskfree` | Cross-platform available filesystem byte probing (`AvailableBytes`) using stdlib syscalls only | `diskfree.go`, `diskfree_{unix,windows,other}.go` |
+| `diskfree` | Cross-platform available filesystem byte probing (`AvailableBytes`) using stdlib syscalls only | `diskfree.go`, `diskfree_{unix,freebsd,windows,other}.go` |
 | `envelope` | HKDF-SHA256 + AES-256-GCM credential envelopes, master key decoding/rotation helpers, and SSRF-hardened outbound HTTP client | `envelope.go`, `http.go`, `envelope_ssrf_test.go` |
 | `gitx` | Bounded `git` subprocess helpers disabling hooks (`core.hooksPath=/dev/null`), `IsSafeRef`/`IsSafeBranchName` validators, and process-group cleanup | `gitx.go`, `procgroup_unix.go`, `procgroup_other.go` |
 | `httpx` | Unified JSON response/error envelopes and base-path normalization (`NormalizeBasePath`, `BasePathPrefixes`) | `httpx.go` |

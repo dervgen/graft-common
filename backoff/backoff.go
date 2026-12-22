@@ -32,7 +32,7 @@ func normalizeConfig(cfg Config) Config {
 	if cfg.Max < cfg.Initial {
 		cfg.Max = cfg.Initial
 	}
-	if math.IsNaN(cfg.Factor) || cfg.Factor < 1.0 {
+	if math.IsNaN(cfg.Factor) || math.IsInf(cfg.Factor, 0) || cfg.Factor < 1.0 {
 		cfg.Factor = 2.0
 	}
 	if math.IsNaN(cfg.Jitter) || cfg.Jitter < 0 {

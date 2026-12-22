@@ -696,11 +696,12 @@ func wrapRootError(err error, relPath string) error {
 	return fmt.Errorf("workspace: access %q: %w", relPath, err)
 }
 
-// IsGitInternal reports whether any path segment refers to a .git directory (case-insensitive).
+// IsGitInternal reports whether any path segment refers to a .git directory (case-insensitive, stripping Windows trailing dots/spaces).
 func IsGitInternal(cleaned string) bool {
 	slash := strings.ReplaceAll(cleaned, `\`, "/")
 	for _, seg := range strings.Split(slash, "/") {
-		if strings.EqualFold(seg, ".git") {
+		trimmed := strings.TrimRight(seg, ". ")
+		if strings.EqualFold(trimmed, ".git") {
 			return true
 		}
 	}
@@ -714,7 +715,11 @@ func IsSensitivePath(cleaned string) bool {
 		if seg == "" || seg == "." {
 			continue
 		}
-		if isSensitiveSegment(strings.ToLower(seg)) {
+		trimmed := strings.TrimRight(seg, ". ")
+		if trimmed == "" || trimmed == "." {
+			continue
+		}
+		if isSensitiveSegment(strings.ToLower(trimmed)) {
 			return true
 		}
 	}

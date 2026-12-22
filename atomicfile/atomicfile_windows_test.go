@@ -28,3 +28,13 @@ func TestAcquireDirLockExclusiveWindows(t *testing.T) {
 		t.Fatalf("Close #2: %v", err)
 	}
 }
+
+func TestAcquireDirLockAndReadRejectDevicePathWindows(t *testing.T) {
+	nulPath := filepath.Join(t.TempDir(), "NUL")
+	if _, err := AcquireDirLock(nulPath); !errors.Is(err, ErrNonRegularFile) {
+		t.Fatalf("expected ErrNonRegularFile for NUL device lock, got %v", err)
+	}
+	if _, err := ReadFileNoFollow(nulPath, 1024); !errors.Is(err, ErrNonRegularFile) {
+		t.Fatalf("expected ErrNonRegularFile for NUL device read, got %v", err)
+	}
+}

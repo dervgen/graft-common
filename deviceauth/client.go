@@ -31,13 +31,27 @@ const (
 
 func truncateUTF8(s string, maxBytes int) string {
 	const suffix = "...[truncated]"
+	if maxBytes <= 0 {
+		return ""
+	}
+	if !utf8.ValidString(s) {
+		s = strings.ToValidUTF8(s, "\uFFFD")
+	}
 	if len(s) <= maxBytes {
 		return s
 	}
-	cut := maxBytes - len(suffix)
-	if cut <= 0 {
-		return suffix
+	if maxBytes <= len(suffix) {
+		cut := 0
+		for cut < maxBytes {
+			_, size := utf8.DecodeRuneInString(s[cut:])
+			if cut+size > maxBytes {
+				break
+			}
+			cut += size
+		}
+		return s[:cut]
 	}
+	cut := maxBytes - len(suffix)
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}

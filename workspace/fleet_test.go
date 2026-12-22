@@ -48,14 +48,24 @@ func TestFleetStoreAndManifestParsing(t *testing.T) {
 		"https://169.254.169.254/org/repo",
 		"https://10.0.0.1/org/repo",
 		"https://100.64.0.1/org/repo",
+		"https://[fe80::1%25eth0]/org/repo",
+		"https://2130706433/org/repo",
+		"https://0x7f000001/org/repo",
+		"https://127.1/org/repo",
+		"https://0177.0.0.1/org/repo",
 	} {
 		if _, err := NormalizeFleetRepo("", FleetRepo{RepoURL: badURL}); err == nil {
 			t.Fatalf("expected NormalizeFleetRepo(%q) to fail", badURL)
 		}
 	}
-	for _, sens := range []string{".pypirc", ".pgpass", ".my.cnf", "authorized_keys", "known_hosts", "agent.token", "config/credentials.yaml"} {
+	for _, sens := range []string{".pypirc", ".pgpass", ".my.cnf", "authorized_keys", "known_hosts", "agent.token", "config/credentials.yaml", ".env.", ".env ", "id_rsa.", "secrets.pem "} {
 		if !IsSensitivePath(sens) {
 			t.Fatalf("expected IsSensitivePath(%q) = true", sens)
+		}
+	}
+	for _, gitPath := range []string{".git/config", ".git./config", ".git /hooks/pre-commit", "sub/.GIT./HEAD"} {
+		if !IsGitInternal(gitPath) {
+			t.Fatalf("expected IsGitInternal(%q) = true", gitPath)
 		}
 	}
 

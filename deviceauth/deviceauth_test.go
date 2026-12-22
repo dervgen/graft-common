@@ -147,6 +147,16 @@ func TestParseAPIErrorAndFatalAuth(t *testing.T) {
 	if len(errBigJSON.Message) > maxAPIErrorMessageBytes || !strings.HasSuffix(errBigJSON.Message, "...[truncated]") {
 		t.Fatalf("expected truncated JSON message <= %d bytes, got len=%d", maxAPIErrorMessageBytes, len(errBigJSON.Message))
 	}
+	if got := truncateUTF8("abcdef0123456789xyz", 6); len(got) > 6 || got != "abcdef" {
+		t.Fatalf("truncateUTF8 small maxBytes = %q (len=%d), want <=6 bytes", got, len(got))
+	}
+	if got := truncateUTF8("ok-\xe4\xb8-"+strings.Repeat("a", 50), 30); len(got) > 30 || !utf8Valid(got) {
+		t.Fatalf("truncateUTF8 invalid UTF-8 = %q (len=%d)", got, len(got))
+	}
+}
+
+func utf8Valid(s string) bool {
+	return len([]rune(s)) > 0 && !strings.ContainsRune(s, 0) && len(s) == len(strings.ToValidUTF8(s, "\uFFFD"))
 }
 
 func TestClientStartPollRevokeAndRedirects(t *testing.T) {
