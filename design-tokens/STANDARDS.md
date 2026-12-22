@@ -45,7 +45,7 @@
 
 1. **字体栈**：统一使用原生系统 UI sans（含中文回退 `PingFang SC` / `Hiragino Sans GB` / `Microsoft YaHei` / `Noto Sans CJK SC`）与系统 monospace；禁止外链 Google Fonts 或第三方 CDN 字体。
 2. **字号阶梯**（定义于 `tokens.json`）：
-   - `rem` 阶梯（`somlab-site` 已由 `tokens.css` 导出；`graft-server/web` 使用 Tecton `--tk-text-*`；`desktop/src/tokens.generated.css` 暂未导出 `--text-*`，过渡期须严格取自下方数值）：`--text-2xs` (`0.6875rem`)、`--text-xs` (`0.75rem`)、`--text-sm` (`0.8125rem`)、`--text-base` (`0.875rem`)、`--text-body` (`0.9375rem`)、`--text-lg` (`1.0625rem`)、`--text-xl` (`1.25rem`)。
+   - `rem` 阶梯（`somlab-site` `tokens.css` 与 `desktop/src/tokens.generated.css` 均已导出；`graft-server/web` 使用 Tecton `--tk-text-*`）：`--text-2xs` (`0.6875rem`)、`--text-xs` (`0.75rem`)、`--text-sm` (`0.8125rem`)、`--text-base` (`0.875rem`)、`--text-body` (`0.9375rem`)、`--text-lg` (`1.0625rem`)、`--text-xl` (`1.25rem`)。大于 `1.25rem` 的标题/价格展示字号允许使用 `clamp()` 或 `@layer tokens` 语义展示变量。
    - 紧凑 `px` 阶梯（Chrome Side Panel）：`--text-xs` (`11px`)、`--text-sm` (`12px`)、`--text-base` (`13px`)、`--text-stat` (`15px`)。
 3. **字重限制**：全局仅允许 `400`、`500`、`600`、`700` 四档；禁止 `650`、`760` 等非标准中间字重。
 4. **圆角阶梯**：
@@ -100,7 +100,7 @@
 | `somlab-site` | `node --test tests/pre-release-check.mjs && node tests/e2e-browser.mjs` | 令牌/对比度/零 Cobalt/docroot 隔离、全 6 页浅深色与移动端粗指针真实渲染 |
 | 文件卫生 | 全仓检查 | UTF-8 无 BOM、`LF` 换行、Markdown 相对链接有效 |
 
-> **当前基线说明（已知待收敛项，禁新增同类债务）**：
+> **当前合规基线（四仓已清零规则级硬编码）**：
 > - `graft-server`（`web/`、`oob_html.go`、`oauth_dcr_authorize.go`）与 `graft-client/extensions/graft-web-plugin`：零裸色、零非令牌字号/圆角、零内联样式。
-> - `graft-client/desktop/src/styles.css`：命名调色板 `[data-palette=...]` 合法保留变量色值定义；尚存 1 处规则级色值（`.palette-swatch[data-preview-palette="white"]` `#76767e`）与 2 处小圆角（`2px`/`3px`）以及待迁移的字面 `rem` 字号。
-> - `somlab-site`：`somlab/styles.css` 规则级零裸色；`graft/styles.css` 暗色终端卡片仍含 15 处规则级色值、7 处微圆角（`4px`–`10px`）与 2 处非令牌字号；`somlab/index.html` 首屏 Logo `<img>` 待补齐 `decoding="sync" fetchpriority="high"`。
+> - `graft-client/desktop/src/styles.css`：命名调色板 `[data-palette=...]` 仅在自定义属性内定义色值；规则级零裸 hex、正文/UI 字号全部走 `--text-*`、微圆角统一走 `--radius-xs`（仅保留 3 处 `> 1.25rem` 的展示标题字号）。
+> - `somlab-site`：`graft/styles.css` 与 `somlab/styles.css` 规则级零裸 hex、微圆角与展示字号全部收敛至 `@layer tokens`；全部 6 个 HTML 页首屏 Logo `<img>` 均已标注 `decoding="sync" fetchpriority="high"` 并由 `tests/pre-release-check.mjs` 自动锁定。
