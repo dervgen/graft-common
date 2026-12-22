@@ -14,12 +14,13 @@ import (
 
 const redactedMarker = "[REDACTED]"
 
-const sensitiveKeyPattern = `(?:(?:[a-z0-9_-]*[_-])?(?:access_token|refresh_token|id_token|client_secret|oauth_hmac_secret|hmac_secret_b64|hmac_secret|owner_passphrase|passphrase|password|api_key|secret_key|signing_key|encryption_key|client_key|session_key|secret|token|private_key|private_key_pem|aws_secret_access_key|credentials_json|cookie_secret|key_encryption_key|master_key|authorization|set-cookie|cookie|code_verifier|csrf|ticket|accesstoken|refreshtoken|idtoken|clientsecret|apikey|privatekey|codeverifier|masterkey|keyencryptionkey)|(?:github|api|git)_pat|pat)`
+const sensitiveKeyPattern = `(?:(?:[a-z0-9_-]*[_-])?(?:access_token|refresh_token|id_token|client_secret|oauth_hmac_secret|hmac_secret_b64|hmac_secret|owner_passphrase|passphrase|password|api[_-]key|secret[_-]key|signing_key|encryption_key|client_key|session_key|secret|token|private_key|private_key_pem|aws_secret_access_key|credentials_json|cookie_secret|key_encryption_key|master_key|authorization|set-cookie|cookie|code_verifier|csrf|ticket|accesstoken|refreshtoken|idtoken|clientsecret|apikey|privatekey|codeverifier|masterkey|keyencryptionkey)|(?:github|api|git)_pat|pat)`
 
 var (
 	reGitHubToken           = regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{8,}\b`)
 	reGitHubPAT             = regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{12,}\b`)
 	reGraftClientSecret     = regexp.MustCompile(`\bgcs_[A-Za-z0-9_]{12,}\b`)
+	reGraftAgentToken       = regexp.MustCompile(`\b(?:gagt1|gplg1|gkey1)_[A-Za-z0-9_-]{12,}\b`)
 	reGraftAccessToken      = regexp.MustCompile(`\bgrft1\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b`)
 	reGraftRefreshToken     = regexp.MustCompile(`\bgrftr1_[A-Za-z0-9_-]{16,}\b`)
 	reGraftAuthCode         = regexp.MustCompile(`\b(?:code|rdt)_[a-fA-F0-9]{16,}\b`)
@@ -243,6 +244,7 @@ func (r *Redactor) RedactString(s string) string {
 	out = reGitHubPAT.ReplaceAllString(out, "github_pat_"+redactedMarker)
 	out = reGitHubToken.ReplaceAllString(out, redactedMarker)
 	out = reGraftClientSecret.ReplaceAllString(out, "gcs_"+redactedMarker)
+	out = reGraftAgentToken.ReplaceAllString(out, redactedMarker)
 	out = reGraftAccessToken.ReplaceAllString(out, "grft1."+redactedMarker)
 	out = reGraftRefreshToken.ReplaceAllString(out, "grftr1_"+redactedMarker)
 	out = reGraftAuthCode.ReplaceAllString(out, redactedMarker)

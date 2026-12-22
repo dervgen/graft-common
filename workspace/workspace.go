@@ -727,18 +727,22 @@ func isSensitiveSegment(seg string) bool {
 	}
 	switch seg {
 	case ".ssh", ".gnupg", ".aws", ".kube", ".docker", ".git-credentials",
-		".npmrc", ".netrc", "master.key",
+		".npmrc", ".netrc", ".pypirc", ".pgpass", ".my.cnf",
+		"master.key", "authorized_keys", "known_hosts", "kubeconfig",
 		"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519":
 		return true
 	}
 	if strings.Contains(seg, "secret") {
 		return true
 	}
-	if strings.Contains(seg, "credentials") && strings.HasSuffix(seg, ".json") {
-		return true
+	if strings.Contains(seg, "credentials") {
+		switch path.Ext(seg) {
+		case ".json", ".yaml", ".yml", ".toml":
+			return true
+		}
 	}
 	switch path.Ext(seg) {
-	case ".pem", ".key", ".p12", ".pfx":
+	case ".pem", ".key", ".p12", ".pfx", ".kdbx", ".jks", ".keystore", ".token":
 		return true
 	}
 	return false

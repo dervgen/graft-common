@@ -88,3 +88,23 @@ func TestRealClockSmoke(t *testing.T) {
 		t.Fatal("real timer(0) did not fire")
 	}
 }
+
+func TestFakeTickerHugeJumpDoesNotOverflowBackwards(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	fc := NewFake(start)
+	tk := fc.NewTicker(10 * time.Second)
+	defer tk.Stop()
+
+	fc.Set(time.Date(2400, 1, 1, 0, 0, 0, 0, time.UTC))
+	select {
+	case <-tk.C():
+	default:
+		t.Fatal("expected ticker tick on huge forward jump")
+	}
+	fc.Advance(time.Second)
+	select {
+	case ts := <-tk.C():
+		t.Fatalf("unexpected ticker tick after 1s post-jump at %v", ts)
+	default:
+	}
+}

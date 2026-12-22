@@ -1,0 +1,30 @@
+//go:build windows
+
+package atomicfile
+
+import (
+	"errors"
+	"path/filepath"
+	"testing"
+)
+
+func TestAcquireDirLockExclusiveWindows(t *testing.T) {
+	lockPath := filepath.Join(t.TempDir(), ".agent.lock")
+	l1, err := AcquireDirLock(lockPath)
+	if err != nil {
+		t.Fatalf("first AcquireDirLock: %v", err)
+	}
+	if _, err := AcquireDirLock(lockPath); !errors.Is(err, ErrAlreadyLocked) {
+		t.Fatalf("expected ErrAlreadyLocked on second acquire, got %v", err)
+	}
+	if err := l1.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	l2, err := AcquireDirLock(lockPath)
+	if err != nil {
+		t.Fatalf("re-acquire after Close: %v", err)
+	}
+	if err := l2.Close(); err != nil {
+		t.Fatalf("Close #2: %v", err)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dervgen/graft-common/atomicfile"
+	"github.com/dervgen/graft-common/envelope"
 )
 
 const (
@@ -166,10 +168,16 @@ func NormalizeFleetRepo(defaultOwner string, in FleetRepo) (FleetRepo, error) {
 	if u.RawQuery != "" || u.Fragment != "" || u.Port() != "" {
 		return FleetRepo{}, fmt.Errorf("%w: query, fragment, or custom port not allowed in repo_url %q", ErrFleetInvalid, rawURL)
 	}
-	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(u.Hostname())), ".")
 	parts := strings.Split(strings.Trim(strings.TrimSpace(u.Path), "/"), "/")
 	if host == "" || len(parts) != 2 {
 		return FleetRepo{}, fmt.Errorf("%w: repo_url %q path must be /<owner>/<repo>", ErrFleetInvalid, rawURL)
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return FleetRepo{}, fmt.Errorf("%w: loopback host %q is forbidden in repo_url", ErrFleetInvalid, host)
+	}
+	if ip := net.ParseIP(host); ip != nil && envelope.IsDisallowedDialIP(ip) {
+		return FleetRepo{}, fmt.Errorf("%w: restricted IP %q is forbidden in repo_url", ErrFleetInvalid, host)
 	}
 	owner := parts[0]
 	name := strings.TrimSuffix(parts[1], ".git")

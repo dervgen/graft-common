@@ -3,6 +3,7 @@ package backoff
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 )
@@ -87,5 +88,21 @@ func TestBackoffDefaultsAndWait(t *testing.T) {
 	cancel()
 	if err := Wait(ctx, time.Second); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Wait(canceled) = %v, want context.Canceled", err)
+	}
+}
+
+func TestBackoffNaNAndMaxInt64Bounds(t *testing.T) {
+	b1 := New(Config{Initial: time.Second, Max: 10 * time.Second, Factor: math.NaN(), Jitter: math.NaN()}).
+		WithRand(func() float64 { return math.NaN() })
+	for i := range 5 {
+		d := b1.Next()
+		if d < time.Second || d > 10*time.Second {
+			t.Fatalf("step %d invalid delay with NaN config/rand: %v", i, d)
+		}
+	}
+	bMax := New(Config{Initial: math.MaxInt64, Max: math.MaxInt64, Jitter: 0.5}).
+		WithRand(func() float64 { return 1.0 })
+	if got := bMax.Next(); got != math.MaxInt64 {
+		t.Fatalf("MaxInt64 jitter Next() = %v, want %v", got, time.Duration(math.MaxInt64))
 	}
 }

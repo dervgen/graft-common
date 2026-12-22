@@ -4,6 +4,7 @@ package backoff
 
 import (
 	"context"
+	"math"
 	"math/rand/v2"
 	"sync"
 	"time"
@@ -31,10 +32,10 @@ func normalizeConfig(cfg Config) Config {
 	if cfg.Max < cfg.Initial {
 		cfg.Max = cfg.Initial
 	}
-	if cfg.Factor < 1.0 {
+	if math.IsNaN(cfg.Factor) || cfg.Factor < 1.0 {
 		cfg.Factor = 2.0
 	}
-	if cfg.Jitter < 0 {
+	if math.IsNaN(cfg.Jitter) || cfg.Jitter < 0 {
 		cfg.Jitter = 0
 	}
 	if cfg.Jitter > 1 {
@@ -118,7 +119,7 @@ func (b *Backoff) Next() time.Duration {
 		return base
 	}
 	r := rfn()
-	if r < 0 {
+	if math.IsNaN(r) || r < 0 {
 		r = 0
 	} else if r >= 1 {
 		r = 0.9999999999999999
@@ -134,14 +135,21 @@ func (b *Backoff) Next() time.Duration {
 		hi = maxF
 	}
 	if hi <= lo {
+		if lo >= float64(math.MaxInt64) {
+			return b.cfg.Max
+		}
 		return time.Duration(lo)
 	}
-	d := time.Duration(lo + r*(hi-lo))
-	if d > b.cfg.Max {
+	f := lo + r*(hi-lo)
+	if math.IsNaN(f) || f < 0 {
+		return 0
+	}
+	if f >= float64(math.MaxInt64) || f >= maxF {
 		return b.cfg.Max
 	}
-	if d < 0 {
-		return 0
+	d := time.Duration(f)
+	if d > b.cfg.Max {
+		return b.cfg.Max
 	}
 	return d
 }
