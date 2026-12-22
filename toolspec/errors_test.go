@@ -43,15 +43,19 @@ func TestClassifyOutcomeAndDenialReason(t *testing.T) {
 	}
 
 	denials := map[ErrorCode]string{
-		ErrCodePathJail:          "path_escape",
-		ErrCodeGitInternal:       "git_internal",
-		ErrCodeSensitivePath:     "sensitive_path",
-		ErrCodeCmdAllowlist:      "cmd_allowlist",
-		ErrCodeModeDenied:        "mode_denied",
-		ErrCodeBaselineImmutable: "baseline_immutable",
-		ErrCodeSessionMismatch:   "session_mismatch",
-		ErrCodeProtectedBranch:   "protected_branch",
-		ErrCodeNotFound:          "",
+		ErrCodePathJail:             "path_escape",
+		ErrCodeGitInternal:          "git_internal",
+		ErrCodeSensitivePath:        "sensitive_path",
+		ErrCodeCmdAllowlist:         "cmd_allowlist",
+		ErrCodeModeDenied:           "mode_denied",
+		ErrCodeBaselineImmutable:    "baseline_immutable",
+		ErrCodeSessionMismatch:      "session_mismatch",
+		ErrCodeProtectedBranch:      "protected_branch",
+		ErrCodeRemoteConfigDisabled: "remote_config_disabled",
+		ErrCodeConfigImmutable:      "config_immutable",
+		ErrCodeConfigProposalReq:    "config_proposal_required",
+		ErrCodeSecretPolicyBlocked:  "secret_policy_blocked",
+		ErrCodeNotFound:             "",
 	}
 	for code, want := range denials {
 		if got := SecurityDenialReason(code); got != want {
