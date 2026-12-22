@@ -527,52 +527,62 @@ func renderRuntimeMetrics(buf *bytes.Buffer) {
 type Metrics struct {
 	Registry *MetricsRegistry
 
-	HTTPRequestsTotal             *CounterVec
-	HTTPRequestDuration           *HistogramVec
-	HTTPRequestsInFlight          *GaugeVec
-	MCPRPCTotal                   *CounterVec
-	MCPToolCallsTotal             *CounterVec
-	MCPToolDuration               *HistogramVec
-	MCPToolTruncations            *CounterVec
-	MCPToolResponseBytes          *CounterVec
-	MCPSessionsActive             *GaugeVec
-	MCPSessionsCreated            *CounterVec
-	WorkspacesActive              *GaugeVec
-	WorkspacesSyncTotal           *CounterVec
-	WorkspacesGCRemoved           *CounterVec
-	ExecSlotsInUse                *GaugeVec
-	ExecSlotsLimit                *GaugeVec
-	ExecTasksTotal                *CounterVec
-	AuthEventsTotal               *CounterVec
-	SecurityDenialsTotal          *CounterVec
-	PanicsTotal                   *CounterVec
-	TelemetryWrittenTotal         *CounterVec
-	TelemetryDroppedTotal         *CounterVec
-	TelemetryCorruptShardsTotal   *CounterVec
-	DiskUsageBytes                *GaugeVec
-	DiskQuotaBytes                *GaugeVec
-	DiskFreeBytes                 *GaugeVec
-	FilesystemUsedPercent         *FloatGaugeVec
-	DiskInodesTotal               *GaugeVec
-	DiskInodesFree                *GaugeVec
-	DiskQuotaEvictionsTotal       *CounterVec
-	CacheUsageBytes               *GaugeVec
-	CacheGCReclaimedBytesTotal    *CounterVec
-	TelemetryQueueLen             *GaugeVec
-	OTLPSpansDroppedTotal         *CounterVec
-	BwrapFailuresTotal            *CounterVec
-	LastGCTimestampSeconds        *FloatGaugeVec
-	LastReconcileTimestampSeconds *FloatGaugeVec
-	LastCacheGCTimestampSeconds   *FloatGaugeVec
-	ColabLeasesActive             *GaugeVec
-	ColabLeasesError              *GaugeVec
-	SSHExecInFlight               *GaugeVec
-	FleetSyncRunsTotal            *CounterVec
-	FleetSyncReposTotal           *CounterVec
-	FleetsTotal                   *GaugeVec
-	ReviewCampaignsTotal          *GaugeVec
-	ReviewFindingsTotal           *GaugeVec
-	BuildInfo                     *GaugeVec
+	HTTPRequestsTotal                 *CounterVec
+	HTTPRequestDuration               *HistogramVec
+	HTTPRequestsInFlight              *GaugeVec
+	MCPRPCTotal                       *CounterVec
+	MCPToolCallsTotal                 *CounterVec
+	MCPToolDuration                   *HistogramVec
+	MCPToolTruncations                *CounterVec
+	MCPToolResponseBytes              *CounterVec
+	MCPSessionsActive                 *GaugeVec
+	MCPSessionsCreated                *CounterVec
+	WorkspacesActive                  *GaugeVec
+	WorkspacesSyncTotal               *CounterVec
+	WorkspacesGCRemoved               *CounterVec
+	ExecSlotsInUse                    *GaugeVec
+	ExecSlotsLimit                    *GaugeVec
+	ExecTasksTotal                    *CounterVec
+	AuthEventsTotal                   *CounterVec
+	SecurityDenialsTotal              *CounterVec
+	PanicsTotal                       *CounterVec
+	TelemetryWrittenTotal             *CounterVec
+	TelemetryDroppedTotal             *CounterVec
+	TelemetryCorruptShardsTotal       *CounterVec
+	DiskUsageBytes                    *GaugeVec
+	DiskQuotaBytes                    *GaugeVec
+	DiskFreeBytes                     *GaugeVec
+	FilesystemUsedPercent             *FloatGaugeVec
+	DiskInodesTotal                   *GaugeVec
+	DiskInodesFree                    *GaugeVec
+	DiskQuotaEvictionsTotal           *CounterVec
+	CacheUsageBytes                   *GaugeVec
+	CacheGCReclaimedBytesTotal        *CounterVec
+	TelemetryQueueLen                 *GaugeVec
+	OTLPSpansDroppedTotal             *CounterVec
+	BwrapFailuresTotal                *CounterVec
+	LastGCTimestampSeconds            *FloatGaugeVec
+	LastReconcileTimestampSeconds     *FloatGaugeVec
+	LastCacheGCTimestampSeconds       *FloatGaugeVec
+	ColabLeasesActive                 *GaugeVec
+	ColabLeasesError                  *GaugeVec
+	SSHExecInFlight                   *GaugeVec
+	FleetSyncRunsTotal                *CounterVec
+	FleetSyncReposTotal               *CounterVec
+	FleetsTotal                       *GaugeVec
+	ReviewCampaignsTotal              *GaugeVec
+	ReviewFindingsTotal               *GaugeVec
+	AgentHubOnlineAgents              *GaugeVec
+	AgentHubSSEConnectionsActive      *GaugeVec
+	AgentHubSSEDisconnectsTotal       *CounterVec
+	AgentHubHeartbeatStaleDisconnects *CounterVec
+	AgentHubCallAckTimeoutsTotal      *CounterVec
+	AgentHubApprovalTimeoutsTotal     *CounterVec
+	AgentHubPolicySyncTotal           *CounterVec
+	AgentHubRelayPublishErrorsTotal   *CounterVec
+	AgentHubRelayReconnectsTotal      *CounterVec
+	AgentHubRelayFetchDuration        *HistogramVec
+	BuildInfo                         *GaugeVec
 }
 
 // SetBuildInfo exposes graft_build_info{version,commit} = 1.
@@ -795,6 +805,50 @@ func NewMetrics() *Metrics {
 			"Current persisted review findings partitioned by severity.",
 			"severity",
 		),
+		AgentHubOnlineAgents: reg.NewGaugeVec(
+			"graft_agenthub_online_agents",
+			"Current number of online graft-agent connections on this control-plane replica.",
+		),
+		AgentHubSSEConnectionsActive: reg.NewGaugeVec(
+			"graft_agenthub_sse_connections_active",
+			"Current number of active agent SSE stream connections.",
+		),
+		AgentHubSSEDisconnectsTotal: reg.NewCounterVec(
+			"graft_agenthub_sse_disconnects_total",
+			"Total agent SSE disconnects partitioned by reason.",
+			"reason",
+		),
+		AgentHubHeartbeatStaleDisconnects: reg.NewCounterVec(
+			"graft_agenthub_heartbeat_stale_disconnects_total",
+			"Total agent disconnects triggered by stale heartbeat timeout.",
+		),
+		AgentHubCallAckTimeoutsTotal: reg.NewCounterVec(
+			"graft_agenthub_call_ack_timeouts_total",
+			"Total dispatched MCP tool calls that timed out awaiting agent acknowledgement.",
+		),
+		AgentHubApprovalTimeoutsTotal: reg.NewCounterVec(
+			"graft_agenthub_approval_timeouts_total",
+			"Total interactive approval requests that timed out without a user decision.",
+		),
+		AgentHubPolicySyncTotal: reg.NewCounterVec(
+			"graft_agenthub_policy_sync_total",
+			"Total policy_sync deliveries partitioned by path (connect, push, pull).",
+			"path",
+		),
+		AgentHubRelayPublishErrorsTotal: reg.NewCounterVec(
+			"graft_agenthub_relay_publish_errors_total",
+			"Total cross-replica hub relay publish failures partitioned by event kind.",
+			"kind",
+		),
+		AgentHubRelayReconnectsTotal: reg.NewCounterVec(
+			"graft_agenthub_relay_reconnects_total",
+			"Total cross-replica PostgreSQL LISTEN relay reconnect attempts.",
+		),
+		AgentHubRelayFetchDuration: reg.NewHistogramVec(
+			"graft_agenthub_relay_fetch_latency_seconds",
+			"Latency to fetch cross-replica hub relay payloads from PostgreSQL.",
+			defaultDurationBuckets,
+		),
 		BuildInfo: reg.NewGaugeVec(
 			"graft_build_info",
 			"Build metadata for the running graft binary.",
@@ -825,6 +879,21 @@ func NewMetrics() *Metrics {
 	m.ColabLeasesError.Set(0)
 	m.FleetsTotal.Set(0)
 	m.ReviewCampaignsTotal.Set(0)
+	m.AgentHubOnlineAgents.Set(0)
+	m.AgentHubSSEConnectionsActive.Set(0)
+	m.AgentHubHeartbeatStaleDisconnects.EnsureSeries()
+	m.AgentHubCallAckTimeoutsTotal.EnsureSeries()
+	m.AgentHubApprovalTimeoutsTotal.EnsureSeries()
+	m.AgentHubRelayReconnectsTotal.EnsureSeries()
+	for _, reason := range []string{"client_close", "heartbeat_timeout", "replaced", "revoked", "shutdown", "write_error"} {
+		m.AgentHubSSEDisconnectsTotal.EnsureSeries(reason)
+	}
+	for _, path := range []string{"connect", "push", "pull"} {
+		m.AgentHubPolicySyncTotal.EnsureSeries(path)
+	}
+	for _, kind := range []string{"agent_event", "plugin_event", "call_ack", "call_chunk", "call_result", "call_cancel", "approval_decision"} {
+		m.AgentHubRelayPublishErrorsTotal.EnsureSeries(kind)
+	}
 	return m
 }
 
