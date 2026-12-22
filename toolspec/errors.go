@@ -25,6 +25,9 @@ const (
 	ErrCodeEditNoMatch          ErrorCode = "E_EDIT_NO_MATCH"
 	ErrCodeEditAmbiguous        ErrorCode = "E_EDIT_AMBIGUOUS"
 	ErrCodeCmdAllowlist         ErrorCode = "E_CMD_ALLOWLIST"
+	ErrCodeCategoryDenied       ErrorCode = "E_CATEGORY_DENIED"
+	ErrCodeRecipeNotFound       ErrorCode = "E_RECIPE_NOT_FOUND"
+	ErrCodeCustomCmdNotFound    ErrorCode = "E_CUSTOM_CMD_NOT_FOUND"
 	ErrCodeExecSlotsFull        ErrorCode = "E_EXEC_SLOTS_FULL"
 	ErrCodeBusyTask             ErrorCode = "E_BUSY_TASK"
 	ErrCodeCmdTimeout           ErrorCode = "E_CMD_TIMEOUT"
@@ -134,7 +137,7 @@ func OutcomeForErrorCode(code ErrorCode) string {
 	switch code {
 	case "", ErrCodeOK:
 		return "ok"
-	case ErrCodeModeDenied, ErrCodePathJail, ErrCodeGitInternal, ErrCodeSensitivePath, ErrCodeCmdAllowlist, ErrCodeBaselineImmutable, ErrCodeSessionMismatch, ErrCodeProtectedBranch,
+	case ErrCodeModeDenied, ErrCodePathJail, ErrCodeGitInternal, ErrCodeSensitivePath, ErrCodeCmdAllowlist, ErrCodeCategoryDenied, ErrCodeBaselineImmutable, ErrCodeSessionMismatch, ErrCodeProtectedBranch,
 		ErrCodeRemoteConfigDisabled, ErrCodeConfigImmutable, ErrCodeConfigProposalReq, ErrCodeSecretPolicyBlocked:
 		return "denied"
 	default:
@@ -153,6 +156,8 @@ func SecurityDenialReason(code ErrorCode) string {
 		return "sensitive_path"
 	case ErrCodeCmdAllowlist:
 		return "cmd_allowlist"
+	case ErrCodeCategoryDenied:
+		return "category_denied"
 	case ErrCodeModeDenied:
 		return "mode_denied"
 	case ErrCodeBaselineImmutable:
