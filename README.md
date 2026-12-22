@@ -9,6 +9,9 @@ Zero-dependency (Go stdlib only, `go 1.27.4`) shared foundation packages for [`g
 | Package | Responsibility |
 |---|---|
 | `atomicfile` | `0600` atomic file writes, symlink-safe reads, and Unix `DirLock`/`SyncDir` (`!unix` provides no-op `SyncDir`/`AcquireDirLock` stubs and `Lstat`+`Open` fallback) |
+| `backoff` | Overflow-safe exponential backoff with capped symmetric jitter, `Reset()`, and context-aware `Wait()` |
+| `clock` | Minimal `Clock`/`Timer`/`Ticker` interface with `Real()` and deterministic `Fake` clock |
+| `diskfree` | Cross-platform available filesystem byte probing (`AvailableBytes`) using stdlib syscalls only |
 | `envelope` | HKDF-SHA256 + AES-256-GCM credential envelopes, key rotation helpers, and SSRF-hardened HTTP client |
 | `gitx` | Bounded `git` subprocess helpers (`core.hooksPath=/dev/null`), `IsSafeRef`/`IsSafeBranchName` validators, and process-group cleanup |
 | `httpx` | Unified JSON response/error helpers and base-path normalization |
