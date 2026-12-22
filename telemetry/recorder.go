@@ -132,7 +132,7 @@ type Recorder struct {
 	ch             chan writeEnvelope
 	maintainCh     chan struct{}
 	maintainSyncCh chan chan struct{}
-	flushCh        chan chan struct{}
+	flushCh        chan chan error
 	done           chan struct{}
 	redactor       *Redactor
 
@@ -155,6 +155,8 @@ type Recorder struct {
 	written       atomic.Uint64
 	dropped       atomic.Uint64
 	corruptShards atomic.Uint64
+	syncErrors    atomic.Uint64
+	syncFileFn    func(*os.File) error
 	scanSem       chan struct{}
 }
 
@@ -175,6 +177,14 @@ func (r *Recorder) CorruptShards() uint64 {
 		return 0
 	}
 	return r.corruptShards.Load()
+}
+
+// SyncErrors returns the total count of shard fsync failures observed by the background writer.
+func (r *Recorder) SyncErrors() uint64 {
+	if r == nil {
+		return 0
+	}
+	return r.syncErrors.Load()
 }
 
 // NewRecorder constructs and starts a non-blocking telemetry Recorder.
@@ -230,7 +240,7 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 		ch:             make(chan writeEnvelope, cfg.QueueSize),
 		maintainCh:     make(chan struct{}, 1),
 		maintainSyncCh: make(chan chan struct{}, 16),
-		flushCh:        make(chan chan struct{}, 64),
+		flushCh:        make(chan chan error, 64),
 		done:           make(chan struct{}),
 		redactor:       redactor,
 		sessions:       make(map[string]*sessionRuntime),
@@ -602,7 +612,7 @@ func (r *Recorder) Flush(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
-	ack := make(chan struct{})
+	ack := make(chan error, 1)
 	select {
 	case r.flushCh <- ack:
 	case <-r.done:
@@ -611,8 +621,8 @@ func (r *Recorder) Flush(ctx context.Context) error {
 		return ctx.Err()
 	}
 	select {
-	case <-ack:
-		return nil
+	case err := <-ack:
+		return err
 	case <-r.done:
 		return nil
 	case <-ctx.Done():
@@ -989,9 +999,26 @@ func (r *Recorder) writeLoop() {
 	defer flushTicker.Stop()
 	defer maintainTicker.Stop()
 
+	syncFile := func(name string, f *os.File) error {
+		r.mu.Lock()
+		fn := r.syncFileFn
+		r.mu.Unlock()
+		if fn == nil {
+			fn = (*os.File).Sync
+		}
+		if err := fn(f); err != nil {
+			r.syncErrors.Add(1)
+			if r.cfg.Logger != nil {
+				r.cfg.Logger.Warn("telemetry shard fsync failed", "shard", name, "error", err)
+			}
+			return fmt.Errorf("telemetry: fsync %q: %w", filepath.Base(name), err)
+		}
+		return nil
+	}
+
 	closeAll := func() {
 		for p, f := range openFiles {
-			_ = f.Sync()
+			_ = syncFile(p, f)
 			_ = f.Close()
 			delete(openFiles, p)
 		}
@@ -1083,9 +1110,7 @@ func (r *Recorder) writeLoop() {
 			writeOne(env)
 		case <-flushTicker.C:
 			for name, f := range openFiles {
-				if err := f.Sync(); err != nil && r.cfg.Logger != nil {
-					r.cfg.Logger.Warn("telemetry shard fsync failed", "shard", name, "error", err)
-				}
+				_ = syncFile(name, f)
 			}
 		case <-maintainTicker.C:
 			closeAll()
@@ -1109,8 +1134,14 @@ func (r *Recorder) writeLoop() {
 				close(ack)
 				return
 			}
-			for _, f := range openFiles {
-				_ = f.Sync()
+			var syncErrs []error
+			for name, f := range openFiles {
+				if err := syncFile(name, f); err != nil {
+					syncErrs = append(syncErrs, err)
+				}
+			}
+			if len(syncErrs) > 0 {
+				ack <- errors.Join(syncErrs...)
 			}
 			close(ack)
 		}
