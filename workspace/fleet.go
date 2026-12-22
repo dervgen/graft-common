@@ -170,8 +170,8 @@ func NormalizeFleetRepo(defaultOwner string, in FleetRepo) (FleetRepo, error) {
 	}
 	host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(u.Hostname())), ".")
 	parts := strings.Split(strings.Trim(strings.TrimSpace(u.Path), "/"), "/")
-	if host == "" || len(parts) != 2 {
-		return FleetRepo{}, fmt.Errorf("%w: repo_url %q path must be /<owner>/<repo>", ErrFleetInvalid, rawURL)
+	if host == "" || strings.HasSuffix(host, ".") || strings.Contains(host, "..") || len(parts) != 2 {
+		return FleetRepo{}, fmt.Errorf("%w: repo_url %q host or path /<owner>/<repo> invalid", ErrFleetInvalid, rawURL)
 	}
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return FleetRepo{}, fmt.Errorf("%w: loopback host %q is forbidden in repo_url", ErrFleetInvalid, host)
@@ -200,8 +200,12 @@ func NormalizeFleetRepo(defaultOwner string, in FleetRepo) (FleetRepo, error) {
 		tags = tags[:maxFleetTags]
 	}
 
+	urlHost := host
+	if strings.Contains(host, ":") {
+		urlHost = "[" + host + "]"
+	}
 	canonicalRepo := owner + "/" + name
-	canonicalURL := "https://" + host + "/" + owner + "/" + name
+	canonicalURL := "https://" + urlHost + "/" + owner + "/" + name
 	return FleetRepo{
 		Repo:        canonicalRepo,
 		RepoURL:     canonicalURL,

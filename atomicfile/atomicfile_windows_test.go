@@ -4,7 +4,9 @@ package atomicfile
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -36,5 +38,23 @@ func TestAcquireDirLockAndReadRejectDevicePathWindows(t *testing.T) {
 	}
 	if _, err := ReadFileNoFollow(nulPath, 1024); !errors.Is(err, ErrNonRegularFile) {
 		t.Fatalf("expected ErrNonRegularFile for NUL device read, got %v", err)
+	}
+	// Directly exercise isDiskFileHandle on a real pipe handle and regular temp file.
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pr.Close(); _ = pw.Close() }()
+	if isDiskFileHandle(syscall.Handle(pr.Fd())) {
+		t.Fatal("expected isDiskFileHandle(pipe) = false")
+	}
+	tmp := filepath.Join(t.TempDir(), "regular.txt")
+	f, err := os.Create(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if !isDiskFileHandle(syscall.Handle(f.Fd())) {
+		t.Fatal("expected isDiskFileHandle(regular file) = true")
 	}
 }

@@ -24,14 +24,13 @@ const (
 
 var (
 	modKernel32      = syscall.NewLazyDLL("kernel32.dll")
-	procGetFileType  = modKernel32.NewProc("GetFileType")
 	procLockFileEx   = modKernel32.NewProc("LockFileEx")
 	procUnlockFileEx = modKernel32.NewProc("UnlockFileEx")
 )
 
 func isDiskFileHandle(h syscall.Handle) bool {
-	ft, _, _ := procGetFileType.Call(uintptr(h))
-	return ft == fileTypeDisk
+	ft, err := syscall.GetFileType(h)
+	return err == nil && ft == fileTypeDisk
 }
 
 // SyncDir is a no-op on Windows (rename durability is handled by NTFS metadata journaling).
@@ -45,6 +44,9 @@ func ReadFileNoFollow(target string, maxBytes int64) ([]byte, error) {
 	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%w: %q is mode %s", ErrNonRegularFile, target, info.Mode())
+	}
+	if maxBytes > 0 && info.Size() > maxBytes {
+		return nil, fmt.Errorf("%w: %q exceeds %d bytes", ErrFileTooLarge, target, maxBytes)
 	}
 	p, err := syscall.UTF16PtrFromString(target)
 	if err != nil {

@@ -51,6 +51,7 @@ func SafeBaseArgs() []string {
 	return []string{
 		"-c", "core.hooksPath=/dev/null",
 		"-c", "protocol.file.allow=never",
+		"-c", "protocol.ext.allow=never",
 		"-c", "core.fsmonitor=false",
 		"-c", "core.sshCommand=/bin/false",
 		"-c", "diff.external=",
@@ -143,11 +144,12 @@ func Run(ctx context.Context, opts Options, args ...string) (Result, error) {
 		defer cancel()
 	}
 
-	cfgArgs := opts.ConfigArgs
-	if len(cfgArgs) == 0 {
-		cfgArgs = SafeBaseArgs()
+	// Always prepend SafeBaseArgs so ConfigArgs cannot silently disable baseline hardening.
+	cfgArgs := SafeBaseArgs()
+	if len(opts.ConfigArgs) > 0 {
+		cfgArgs = append(cfgArgs, opts.ConfigArgs...)
 	}
-	fullArgs := append(append([]string(nil), cfgArgs...), args...)
+	fullArgs := append(cfgArgs, args...)
 
 	cmd := exec.CommandContext(runCtx, "git", fullArgs...)
 	waitDelay := opts.WaitDelay

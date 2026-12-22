@@ -161,6 +161,7 @@ func ParseAPIError(statusCode int, body []byte) *APIError {
 			apiErr.Message = strings.TrimSpace(env.ErrorDescription)
 		}
 		if apiErr.Code != "" || apiErr.Message != "" {
+			apiErr.Code = truncateUTF8(apiErr.Code, 128)
 			apiErr.Message = truncateUTF8(apiErr.Message, maxAPIErrorMessageBytes)
 			return apiErr
 		}
@@ -169,8 +170,15 @@ func ParseAPIError(statusCode int, body []byte) *APIError {
 	return apiErr
 }
 
-// DoJSON sends a JSON HTTP request, rejecting redirects and returning *APIError on non-2xx responses.
+// DoJSON sends a JSON HTTP request, enforcing HTTPS (or loopback HTTP), rejecting redirects,
+// and returning *APIError on non-2xx responses.
 func (c *Client) DoJSON(ctx context.Context, method, targetURL, bearer string, body any, dst any) error {
+	if _, err := ValidateServerURL(targetURL); err != nil {
+		// ValidateServerURL rejects query/fragment; check endpoint URL with scheme/host/userinfo/control rules.
+		if vErr := validateEndpointURL(targetURL); vErr != nil {
+			return vErr
+		}
+	}
 	var rdr io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)

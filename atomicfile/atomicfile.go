@@ -1,5 +1,5 @@
 // Package atomicfile provides durable, symlink-safe atomic file persistence,
-// directory fsync, and single-instance advisory directory locking (flock on Unix).
+// directory fsync, and cross-platform advisory directory locking (flock on Unix, LockFileEx on Windows).
 package atomicfile
 
 import (

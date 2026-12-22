@@ -83,6 +83,15 @@ func ConstantTimeMatchHash(raw, wantHash string) bool {
 // ValidateServerURL ensures clients only connect to HTTPS origins (HTTP allowed on loopback only).
 // Control characters, userinfo, query strings, and fragments are rejected.
 func ValidateServerURL(raw string) (string, error) {
+	return validateURL(raw, false)
+}
+
+func validateEndpointURL(raw string) error {
+	_, err := validateURL(raw, true)
+	return err
+}
+
+func validateURL(raw string, allowQuery bool) (string, error) {
 	for i := range len(raw) {
 		if raw[i] < 0x20 || raw[i] == 0x7f {
 			return "", errors.New("deviceauth: server URL must not contain control characters")
@@ -96,7 +105,7 @@ func ValidateServerURL(raw string) (string, error) {
 	if err != nil || u.Host == "" {
 		return "", fmt.Errorf("deviceauth: invalid server URL %q", raw)
 	}
-	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if u.User != nil || u.Fragment != "" || (!allowQuery && u.RawQuery != "") {
 		return "", errors.New("deviceauth: server URL must not include userinfo, query, or fragment")
 	}
 	scheme := strings.ToLower(u.Scheme)
