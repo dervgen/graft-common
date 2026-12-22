@@ -55,6 +55,7 @@ const (
 	ErrCodeSecretTicketExpired  ErrorCode = "E_SECRET_TICKET_EXPIRED"
 	ErrCodeSecretPolicyBlocked  ErrorCode = "E_SECRET_POLICY_BLOCKED"
 	ErrCodeGitLabBridgeUnavail  ErrorCode = "E_GITLAB_BRIDGE_UNAVAILABLE"
+	ErrCodeInternalPanic        ErrorCode = "E_INTERNAL_PANIC"
 	ErrCodeInternal             ErrorCode = "E_INTERNAL"
 )
 
