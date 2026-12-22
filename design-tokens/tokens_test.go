@@ -89,6 +89,11 @@ func TestDesignTokensSchemaAndWCAGContrast(t *testing.T) {
 	if graft.Dark["accent"] != tf.TectonReference["dark_accent"] {
 		t.Errorf("graft dark accent %s != tecton reference %s", graft.Dark["accent"], tf.TectonReference["dark_accent"])
 	}
+	if graft.Light["surface_active"] == "" || graft.Dark["surface_active"] == "" {
+		t.Fatalf("missing graft surface_active tokens")
+	}
+	_ = relLum(t, graft.Light["surface_active"])
+	_ = relLum(t, graft.Dark["surface_active"])
 
 	for name, b := range map[string]brandTokenConfig{"graft": graft, "somlab": somlab} {
 		for mode, pal := range map[string]map[string]string{"light": b.Light, "dark": b.Dark} {
