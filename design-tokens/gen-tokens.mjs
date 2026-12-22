@@ -96,10 +96,19 @@ function genDesktopCSS() {
   --danger-tint-light: ${g.light.danger_bg};
   --danger-tint-dark: ${g.dark.danger_bg};
 
+  --radius-xs: ${r.xs};
   --radius-sm: ${r.sm};
   --radius-md: ${r.md};
   --radius-lg: ${r.xl};
   --radius-full: ${r.full};
+
+  --text-2xs: ${t.scale["2xs"]};
+  --text-xs: ${t.scale.xs};
+  --text-sm: ${t.scale.sm};
+  --text-base: ${t.scale.base};
+  --text-body: ${t.scale.body};
+  --text-lg: ${t.scale.lg};
+  --text-xl: ${t.scale.xl};
 
   --space-1: ${sp["1"]};
   --space-2: ${sp["2"]};
@@ -188,6 +197,7 @@ function genSiteGraftCSS() {
     --text-lg: ${t.scale.lg};
     --text-xl: ${t.scale.xl};
 
+    --radius-xs: ${r.xs};
     --radius-sm: ${r.marketing.sm};
     --radius-md: ${r.marketing.md};
     --radius-lg: ${r.marketing.lg};
@@ -223,6 +233,7 @@ function genSiteSomlabCSS() {
     --text-lg: ${t.scale.lg};
     --text-xl: ${t.scale.xl};
 
+    --radius-xs: ${r.xs};
     --radius-sm: ${r.marketing.sm};
     --radius-md: ${r.marketing.md};
     --radius-lg: ${r.marketing.lg};
