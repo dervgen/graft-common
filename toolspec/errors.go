@@ -12,40 +12,50 @@ import (
 type ErrorCode string
 
 const (
-	ErrCodeOK                 ErrorCode = "E_OK"
-	ErrCodeUnknownTool        ErrorCode = "E_UNKNOWN_TOOL"
-	ErrCodeInvalidParams      ErrorCode = "E_INVALID_PARAMS"
-	ErrCodeWSNotFound         ErrorCode = "E_WS_NOT_FOUND"
-	ErrCodeMirrorNotFound     ErrorCode = "E_MIRROR_NOT_FOUND"
-	ErrCodeModeDenied         ErrorCode = "E_MODE_DENIED"
-	ErrCodePathJail           ErrorCode = "E_PATH_JAIL"
-	ErrCodeGitInternal        ErrorCode = "E_GIT_INTERNAL"
-	ErrCodeSensitivePath      ErrorCode = "E_SENSITIVE_PATH"
-	ErrCodeNotFound           ErrorCode = "E_NOT_FOUND"
-	ErrCodeEditNoMatch        ErrorCode = "E_EDIT_NO_MATCH"
-	ErrCodeEditAmbiguous      ErrorCode = "E_EDIT_AMBIGUOUS"
-	ErrCodeCmdAllowlist       ErrorCode = "E_CMD_ALLOWLIST"
-	ErrCodeExecSlotsFull      ErrorCode = "E_EXEC_SLOTS_FULL"
-	ErrCodeBusyTask           ErrorCode = "E_BUSY_TASK"
-	ErrCodeCmdTimeout         ErrorCode = "E_CMD_TIMEOUT"
-	ErrCodeCmdNonZeroExit     ErrorCode = "E_CMD_NONZERO_EXIT"
-	ErrCodeSandboxUnavailable ErrorCode = "E_SANDBOX_UNAVAILABLE"
-	ErrCodeBaselineImmutable  ErrorCode = "E_BASELINE_IMMUTABLE"
-	ErrCodeSessionMismatch    ErrorCode = "E_SESSION_MISMATCH"
-	ErrCodeQuotaExceeded      ErrorCode = "E_QUOTA_EXCEEDED"
-	ErrCodeGitHubUnavailable  ErrorCode = "E_GITHUB_UNAVAILABLE"
-	ErrCodeInitEnvUnavailable ErrorCode = "E_INITENV_UNAVAILABLE"
-	ErrCodeRemoteUnavailable  ErrorCode = "E_REMOTE_UNAVAILABLE"
-	ErrCodeProtectedBranch    ErrorCode = "E_PROTECTED_BRANCH"
-	ErrCodeConfirmRequired    ErrorCode = "E_CONFIRM_REQUIRED"
-	ErrCodeGitHubAPI          ErrorCode = "E_GITHUB_API"
-	ErrCodeRebaseConflict     ErrorCode = "E_REBASE_CONFLICT"
-	ErrCodeRebaseInProgress   ErrorCode = "E_REBASE_IN_PROGRESS"
-	ErrCodeConflictUnresolved ErrorCode = "E_CONFLICT_UNRESOLVED"
-	ErrCodeFleetNotFound      ErrorCode = "E_FLEET_NOT_FOUND"
-	ErrCodeReviewNotFound     ErrorCode = "E_REVIEW_NOT_FOUND"
-	ErrCodePreflightFailed    ErrorCode = "E_PREFLIGHT_FAILED"
-	ErrCodeInternal           ErrorCode = "E_INTERNAL"
+	ErrCodeOK                   ErrorCode = "E_OK"
+	ErrCodeUnknownTool          ErrorCode = "E_UNKNOWN_TOOL"
+	ErrCodeInvalidParams        ErrorCode = "E_INVALID_PARAMS"
+	ErrCodeWSNotFound           ErrorCode = "E_WS_NOT_FOUND"
+	ErrCodeMirrorNotFound       ErrorCode = "E_MIRROR_NOT_FOUND"
+	ErrCodeModeDenied           ErrorCode = "E_MODE_DENIED"
+	ErrCodePathJail             ErrorCode = "E_PATH_JAIL"
+	ErrCodeGitInternal          ErrorCode = "E_GIT_INTERNAL"
+	ErrCodeSensitivePath        ErrorCode = "E_SENSITIVE_PATH"
+	ErrCodeNotFound             ErrorCode = "E_NOT_FOUND"
+	ErrCodeEditNoMatch          ErrorCode = "E_EDIT_NO_MATCH"
+	ErrCodeEditAmbiguous        ErrorCode = "E_EDIT_AMBIGUOUS"
+	ErrCodeCmdAllowlist         ErrorCode = "E_CMD_ALLOWLIST"
+	ErrCodeExecSlotsFull        ErrorCode = "E_EXEC_SLOTS_FULL"
+	ErrCodeBusyTask             ErrorCode = "E_BUSY_TASK"
+	ErrCodeCmdTimeout           ErrorCode = "E_CMD_TIMEOUT"
+	ErrCodeCmdNonZeroExit       ErrorCode = "E_CMD_NONZERO_EXIT"
+	ErrCodeSandboxUnavailable   ErrorCode = "E_SANDBOX_UNAVAILABLE"
+	ErrCodeBaselineImmutable    ErrorCode = "E_BASELINE_IMMUTABLE"
+	ErrCodeSessionMismatch      ErrorCode = "E_SESSION_MISMATCH"
+	ErrCodeQuotaExceeded        ErrorCode = "E_QUOTA_EXCEEDED"
+	ErrCodeGitHubUnavailable    ErrorCode = "E_GITHUB_UNAVAILABLE"
+	ErrCodeInitEnvUnavailable   ErrorCode = "E_INITENV_UNAVAILABLE"
+	ErrCodeRemoteUnavailable    ErrorCode = "E_REMOTE_UNAVAILABLE"
+	ErrCodeProtectedBranch      ErrorCode = "E_PROTECTED_BRANCH"
+	ErrCodeConfirmRequired      ErrorCode = "E_CONFIRM_REQUIRED"
+	ErrCodeGitHubAPI            ErrorCode = "E_GITHUB_API"
+	ErrCodeRebaseConflict       ErrorCode = "E_REBASE_CONFLICT"
+	ErrCodeRebaseInProgress     ErrorCode = "E_REBASE_IN_PROGRESS"
+	ErrCodeConflictUnresolved   ErrorCode = "E_CONFLICT_UNRESOLVED"
+	ErrCodeFleetNotFound        ErrorCode = "E_FLEET_NOT_FOUND"
+	ErrCodeReviewNotFound       ErrorCode = "E_REVIEW_NOT_FOUND"
+	ErrCodePreflightFailed      ErrorCode = "E_PREFLIGHT_FAILED"
+	ErrCodeRemoteConfigDisabled ErrorCode = "E_REMOTE_CONFIG_DISABLED"
+	ErrCodeConfigImmutable      ErrorCode = "E_CONFIG_IMMUTABLE"
+	ErrCodeConfigRevConflict    ErrorCode = "E_CONFIG_REVISION_CONFLICT"
+	ErrCodeConfigValidation     ErrorCode = "E_CONFIG_VALIDATION"
+	ErrCodeConfigProposalReq    ErrorCode = "E_CONFIG_PROPOSAL_REQUIRED"
+	ErrCodeConfigProposalExp    ErrorCode = "E_CONFIG_PROPOSAL_EXPIRED"
+	ErrCodeConfigRestartReq     ErrorCode = "E_CONFIG_RESTART_REQUIRED"
+	ErrCodeSecretTicketExpired  ErrorCode = "E_SECRET_TICKET_EXPIRED"
+	ErrCodeSecretPolicyBlocked  ErrorCode = "E_SECRET_POLICY_BLOCKED"
+	ErrCodeGitLabBridgeUnavail  ErrorCode = "E_GITLAB_BRIDGE_UNAVAILABLE"
+	ErrCodeInternal             ErrorCode = "E_INTERNAL"
 )
 
 // WorkspaceSnapshot carries non-sensitive workspace context captured during tool execution.
@@ -123,7 +133,8 @@ func OutcomeForErrorCode(code ErrorCode) string {
 	switch code {
 	case "", ErrCodeOK:
 		return "ok"
-	case ErrCodeModeDenied, ErrCodePathJail, ErrCodeGitInternal, ErrCodeSensitivePath, ErrCodeCmdAllowlist, ErrCodeBaselineImmutable, ErrCodeSessionMismatch, ErrCodeProtectedBranch:
+	case ErrCodeModeDenied, ErrCodePathJail, ErrCodeGitInternal, ErrCodeSensitivePath, ErrCodeCmdAllowlist, ErrCodeBaselineImmutable, ErrCodeSessionMismatch, ErrCodeProtectedBranch,
+		ErrCodeRemoteConfigDisabled, ErrCodeConfigImmutable, ErrCodeConfigProposalReq, ErrCodeSecretPolicyBlocked:
 		return "denied"
 	default:
 		return "tool_is_error"
@@ -149,6 +160,14 @@ func SecurityDenialReason(code ErrorCode) string {
 		return "session_mismatch"
 	case ErrCodeProtectedBranch:
 		return "protected_branch"
+	case ErrCodeRemoteConfigDisabled:
+		return "remote_config_disabled"
+	case ErrCodeConfigImmutable:
+		return "config_immutable"
+	case ErrCodeConfigProposalReq:
+		return "config_proposal_required"
+	case ErrCodeSecretPolicyBlocked:
+		return "secret_policy_blocked"
 	default:
 		return ""
 	}
