@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -22,9 +23,26 @@ const (
 	// SlowDownStep increases polling interval per RFC 8628 Section 3.5.
 	SlowDownStep = 5 * time.Second
 	// DefaultProtocolHeader is the optional version header sent by Client.DoJSON.
-	DefaultProtocolHeader = "X-Graft-Protocol"
-	maxResponseBytes      = 4 << 20
+	DefaultProtocolHeader   = "X-Graft-Protocol"
+	maxResponseBytes        = 4 << 20
+	maxAPIErrorMessageBytes = 2048
+	maxRawAPIErrorBytes     = 512
 )
+
+func truncateUTF8(s string, maxBytes int) string {
+	const suffix = "...[truncated]"
+	if len(s) <= maxBytes {
+		return s
+	}
+	cut := maxBytes - len(suffix)
+	if cut <= 0 {
+		return suffix
+	}
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + suffix
+}
 
 // CodeResponse carries the RFC 8628 pairing challenge returned by a server.
 type CodeResponse struct {
@@ -129,10 +147,11 @@ func ParseAPIError(statusCode int, body []byte) *APIError {
 			apiErr.Message = strings.TrimSpace(env.ErrorDescription)
 		}
 		if apiErr.Code != "" || apiErr.Message != "" {
+			apiErr.Message = truncateUTF8(apiErr.Message, maxAPIErrorMessageBytes)
 			return apiErr
 		}
 	}
-	apiErr.Message = string(trimmed)
+	apiErr.Message = truncateUTF8(string(trimmed), maxRawAPIErrorBytes)
 	return apiErr
 }
 
