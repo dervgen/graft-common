@@ -21,6 +21,11 @@ const (
 	SealedBoxAlg = "x25519-hkdf-sha256-aes-256-gcm"
 	// MaxSealedPlaintextBytes bounds a single sealed secret payload (64 KiB).
 	MaxSealedPlaintextBytes = 64 * 1024
+
+	sealedKeyBytes   = 32
+	sealedSaltBytes  = 32
+	sealedNonceBytes = 12
+	sealedGCMTagLen  = 16
 )
 
 var (
@@ -41,6 +46,30 @@ type SealedBox struct {
 	Ciphertext   string `json:"ciphertext"`
 }
 
+func decodeStrictFixed(raw string, wantLen int, sentinel error) ([]byte, error) {
+	if strings.ContainsAny(raw, "\r\n") || len(raw) != base64.StdEncoding.EncodedLen(wantLen) {
+		return nil, sentinel
+	}
+	b, err := base64.StdEncoding.Strict().DecodeString(raw)
+	if err != nil || len(b) != wantLen {
+		clear(b)
+		return nil, sentinel
+	}
+	return b, nil
+}
+
+func decodeStrictBounded(raw string, minLen, maxLen int) ([]byte, error) {
+	if strings.ContainsAny(raw, "\r\n") || len(raw) == 0 || len(raw) > base64.StdEncoding.EncodedLen(maxLen) {
+		return nil, ErrInvalidSealedBox
+	}
+	b, err := base64.StdEncoding.Strict().DecodeString(raw)
+	if err != nil || len(b) < minLen || len(b) > maxLen {
+		clear(b)
+		return nil, ErrInvalidSealedBox
+	}
+	return b, nil
+}
+
 // GenerateSealingKeypair generates a fresh X25519 keypair for E2E sealed secret intake.
 func GenerateSealingKeypair() (priv *ecdh.PrivateKey, pubB64 string, err error) {
 	priv, err = ecdh.X25519().GenerateKey(rand.Reader)
@@ -55,13 +84,15 @@ func EncodeSealingPrivateKey(priv *ecdh.PrivateKey) string {
 	if priv == nil {
 		return ""
 	}
-	return base64.StdEncoding.EncodeToString(priv.Bytes())
+	b := priv.Bytes()
+	defer clear(b)
+	return base64.StdEncoding.EncodeToString(b)
 }
 
-// DecodeSealingPrivateKey decodes a base64-encoded 32-byte X25519 private key.
+// DecodeSealingPrivateKey decodes a strict base64-encoded 32-byte X25519 private key.
 func DecodeSealingPrivateKey(raw string) (*ecdh.PrivateKey, error) {
-	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(raw))
-	if err != nil || len(b) != 32 {
+	b, err := decodeStrictFixed(strings.TrimSpace(raw), sealedKeyBytes, ErrInvalidSealingKey)
+	if err != nil {
 		return nil, ErrInvalidSealingKey
 	}
 	defer clear(b)
@@ -72,10 +103,10 @@ func DecodeSealingPrivateKey(raw string) (*ecdh.PrivateKey, error) {
 	return priv, nil
 }
 
-// DecodeSealingPublicKey decodes a base64-encoded 32-byte X25519 public key.
+// DecodeSealingPublicKey decodes a strict base64-encoded 32-byte X25519 public key.
 func DecodeSealingPublicKey(raw string) (*ecdh.PublicKey, error) {
-	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(raw))
-	if err != nil || len(b) != 32 {
+	b, err := decodeStrictFixed(strings.TrimSpace(raw), sealedKeyBytes, ErrInvalidSealingKey)
+	if err != nil {
 		return nil, ErrInvalidSealingKey
 	}
 	pub, err := ecdh.X25519().NewPublicKey(b)
@@ -97,8 +128,11 @@ func sealedAAD(domainInfo string, ephPub, recipientPub []byte) []byte {
 }
 
 // SealToPublicKey encrypts plaintext to recipientPubB64 using an ephemeral X25519 keypair,
-// HKDF-SHA256, and AES-256-GCM bound to domainInfo and both public keys.
+// HKDF-SHA256, and AES-256-GCM bound to non-empty domainInfo and both public keys.
 func SealToPublicKey(recipientPubB64, domainInfo string, plaintext []byte) (SealedBox, error) {
+	if strings.TrimSpace(domainInfo) == "" {
+		return SealedBox{}, fmt.Errorf("%w: empty domain info", ErrInvalidSealedBox)
+	}
 	if len(plaintext) == 0 || len(plaintext) > MaxSealedPlaintextBytes {
 		return SealedBox{}, fmt.Errorf("%w: plaintext length %d out of range", ErrInvalidSealedBox, len(plaintext))
 	}
@@ -112,11 +146,11 @@ func SealToPublicKey(recipientPubB64, domainInfo string, plaintext []byte) (Seal
 	}
 	shared, err := ephPriv.ECDH(recipientPub)
 	if err != nil {
-		return SealedBox{}, fmt.Errorf("envelope: ecdh exchange: %w", err)
+		return SealedBox{}, fmt.Errorf("%w: ecdh exchange: %w", ErrInvalidSealingKey, err)
 	}
 	defer clear(shared)
 
-	salt := make([]byte, 32)
+	salt := make([]byte, sealedSaltBytes)
 	if _, err := rand.Read(salt); err != nil {
 		return SealedBox{}, err
 	}
@@ -134,7 +168,7 @@ func SealToPublicKey(recipientPubB64, domainInfo string, plaintext []byte) (Seal
 	if err != nil {
 		return SealedBox{}, err
 	}
-	nonce := make([]byte, gcm.NonceSize())
+	nonce := make([]byte, sealedNonceBytes)
 	if _, err := rand.Read(nonce); err != nil {
 		return SealedBox{}, err
 	}
@@ -151,32 +185,35 @@ func SealToPublicKey(recipientPubB64, domainInfo string, plaintext []byte) (Seal
 	}, nil
 }
 
-// OpenSealedBox decrypts a SealedBox using recipientPriv and verifies domainInfo binding.
+// OpenSealedBox decrypts a SealedBox using recipientPriv and verifies non-empty domainInfo binding.
 func OpenSealedBox(recipientPriv *ecdh.PrivateKey, domainInfo string, box SealedBox) ([]byte, error) {
 	if recipientPriv == nil {
 		return nil, ErrInvalidSealingKey
 	}
+	if strings.TrimSpace(domainInfo) == "" {
+		return nil, ErrInvalidSealedBox
+	}
 	if box.Version != SealedBoxVersion || box.Alg != SealedBoxAlg {
 		return nil, ErrInvalidSealedBox
 	}
-	ephBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(box.EphemeralPub))
-	if err != nil || len(ephBytes) != 32 {
+	ephBytes, err := decodeStrictFixed(box.EphemeralPub, sealedKeyBytes, ErrInvalidSealedBox)
+	if err != nil {
 		return nil, ErrInvalidSealedBox
 	}
 	ephPub, err := ecdh.X25519().NewPublicKey(ephBytes)
 	if err != nil {
 		return nil, ErrInvalidSealedBox
 	}
-	salt, err := base64.StdEncoding.DecodeString(strings.TrimSpace(box.Salt))
-	if err != nil || len(salt) != 32 {
+	salt, err := decodeStrictFixed(box.Salt, sealedSaltBytes, ErrInvalidSealedBox)
+	if err != nil {
 		return nil, ErrInvalidSealedBox
 	}
-	nonce, err := base64.StdEncoding.DecodeString(strings.TrimSpace(box.Nonce))
-	if err != nil || len(nonce) != 12 {
+	nonce, err := decodeStrictFixed(box.Nonce, sealedNonceBytes, ErrInvalidSealedBox)
+	if err != nil {
 		return nil, ErrInvalidSealedBox
 	}
-	ct, err := base64.StdEncoding.DecodeString(strings.TrimSpace(box.Ciphertext))
-	if err != nil || len(ct) == 0 || len(ct) > MaxSealedPlaintextBytes+64 {
+	ct, err := decodeStrictBounded(box.Ciphertext, sealedGCMTagLen+1, MaxSealedPlaintextBytes+sealedGCMTagLen)
+	if err != nil {
 		return nil, ErrInvalidSealedBox
 	}
 	shared, err := recipientPriv.ECDH(ephPub)

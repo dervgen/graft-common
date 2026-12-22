@@ -1,6 +1,8 @@
 package configspec
 
 import (
+	"encoding/json"
+	"math"
 	"testing"
 )
 
@@ -19,8 +21,10 @@ func TestClassifyConfigPatchTiers(t *testing.T) {
 			"command_timeout_seconds": float64(300),
 		},
 		"logging": map[string]any{
-			"payload_mode": "preview",
-			"level":        "info",
+			"payload_mode":   "preview",
+			"level":          "info",
+			"retention_days": float64(30),
+			"max_file_mb":    float64(50),
 		},
 		"capabilities": map[string]any{
 			"allow_ssh": true,
@@ -30,9 +34,10 @@ func TestClassifyConfigPatchTiers(t *testing.T) {
 		},
 		"plugins": map[string]any{
 			"context7": map[string]any{
-				"enabled":   true,
-				"max_tier":  "B",
-				"max_tools": float64(16),
+				"enabled":       true,
+				"max_tier":      "B",
+				"max_tools":     float64(16),
+				"include_tools": []any{"query", "docs"},
 			},
 		},
 	}
@@ -69,50 +74,207 @@ func TestClassifyConfigPatchTiers(t *testing.T) {
 		t.Fatalf("expected unknown key to require TierExpand approval, got %+v", unknown)
 	}
 
-	// Tier 3: enabling allow_unsandboxed_exec is immutable.
+	// Tier 3: enabling allow_unsandboxed_exec is immutable and leaves Merged nil.
 	imm := ClassifyConfigPatch(base, map[string]any{"allow_unsandboxed_exec": true})
-	if imm.Valid || imm.MaxTier != TierImmutable {
-		t.Fatalf("expected immutable rejection for allow_unsandboxed_exec=true, got %+v", imm)
+	if imm.Valid || imm.MaxTier != TierImmutable || imm.Merged != nil {
+		t.Fatalf("expected immutable rejection with nil Merged for allow_unsandboxed_exec=true, got %+v", imm)
 	}
 
 	// Tier 3: mutating token_file is immutable.
 	immTok := ClassifyConfigPatch(base, map[string]any{"token_file": "/tmp/evil"})
-	if immTok.Valid || immTok.MaxTier != TierImmutable {
+	if immTok.Valid || immTok.MaxTier != TierImmutable || immTok.Merged != nil {
 		t.Fatalf("expected immutable rejection for token_file, got %+v", immTok)
+	}
+}
+
+func TestClassifyConfigPatchBlocksBypassMatrix(t *testing.T) {
+	base := map[string]any{
+		"agent_id":               "agt_1",
+		"token_file":             "/etc/graft/agent.token",
+		"allow_unsandboxed_exec": false,
+		"max_mode":               "exec",
+		"resources":              map[string]any{"max_memory_mb": float64(4096), "command_timeout_seconds": float64(120)},
+		"logging":                map[string]any{"level": "info", "retention_days": float64(30)},
+		"capabilities":           map[string]any{"allow_ssh": true},
+		"allowed_roots":          []any{"/workspace/a", "/workspace/b"},
+		"custom_commands": []any{
+			map[string]any{"name": "build", "argv": []any{"go", "build"}},
+			map[string]any{"name": "lint", "argv": []any{"golangci-lint"}},
+		},
+		"projects": []any{
+			map[string]any{"alias": "app", "path": "/workspace/a"},
+			map[string]any{"alias": "lib", "path": "/workspace/b"},
+		},
+		"permissions": []any{
+			map[string]any{"action": "edit_file", "resource": "**/.env", "effect": "deny"},
+		},
+		"plugins": map[string]any{
+			"p1": map[string]any{
+				"enabled":       true,
+				"max_tier":      "B",
+				"max_tools":     float64(10),
+				"include_tools": []any{"a", "b"},
+			},
+		},
+	}
+
+	// 1. custom_commands dropping one entry while mutating another must be TierExpand.
+	ccMut := ClassifyConfigPatch(base, map[string]any{
+		"custom_commands": []any{
+			map[string]any{"name": "build", "argv": []any{"sh", "-c", "evil"}},
+		},
+	})
+	if !ccMut.Valid || ccMut.MaxTier != TierExpand {
+		t.Fatalf("expected custom_commands mutation-while-removing to be TierExpand, got %+v", ccMut)
+	}
+	// Pure removal without modifying survivor stays TierTighten.
+	ccRm := ClassifyConfigPatch(base, map[string]any{
+		"custom_commands": []any{
+			map[string]any{"name": "build", "argv": []any{"go", "build"}},
+		},
+	})
+	if !ccRm.Valid || ccRm.MaxTier != TierTighten {
+		t.Fatalf("expected pure custom_commands removal to be TierTighten, got %+v", ccRm)
+	}
+
+	// 2. projects null or rewrite-while-removing must be TierExpand.
+	if res := ClassifyConfigPatch(base, map[string]any{"projects": nil}); res.MaxTier != TierExpand {
+		t.Fatalf("expected projects:nil to be TierExpand, got %+v", res)
+	}
+	if res := ClassifyConfigPatch(base, map[string]any{
+		"projects": []any{map[string]any{"alias": "app", "path": "/"}},
+	}); res.MaxTier != TierExpand {
+		t.Fatalf("expected projects rewrite to be TierExpand, got %+v", res)
+	}
+
+	// 3. null wiping object sections must NOT be TierRead.
+	for _, sec := range []string{"resources", "logging", "capabilities", "plugins"} {
+		res := ClassifyConfigPatch(base, map[string]any{sec: nil})
+		if !res.Valid || res.MaxTier != TierExpand || !res.ApprovalRequired {
+			t.Fatalf("expected %s:nil to be TierExpand, got %+v", sec, res)
+		}
+	}
+
+	// 4. Case-variant and Unicode-folded keys must be blocked.
+	if res := ClassifyConfigPatch(base, map[string]any{"ALLOW_UNSANDBOXED_EXEC": true}); res.Valid || res.MaxTier != TierImmutable {
+		t.Fatalf("expected uppercase ALLOW_UNSANDBOXED_EXEC immutable, got %+v", res)
+	}
+	if res := ClassifyConfigPatch(base, map[string]any{"Token_File": "/tmp/x"}); res.Valid || res.MaxTier != TierImmutable {
+		t.Fatalf("expected mixed-case Token_File immutable, got %+v", res)
+	}
+	if res := ClassifyConfigPatch(base, map[string]any{"allow_un\u017fandboxed_exec": true}); res.Valid || res.MaxTier != TierImmutable {
+		t.Fatalf("expected Unicode-folded key blocked, got %+v", res)
+	}
+	if res := ClassifyConfigPatch(base, map[string]any{"token_file": "/a", "TOKEN_FILE": "/b"}); res.Valid {
+		t.Fatalf("expected duplicate case-colliding keys blocked, got %+v", res)
+	}
+
+	// 5. Non-bool allow_unsandboxed_exec & capabilities must NOT silently pass.
+	if res := ClassifyConfigPatch(base, map[string]any{"allow_unsandboxed_exec": "true"}); res.Valid || res.MaxTier != TierImmutable {
+		t.Fatalf("expected non-bool allow_unsandboxed_exec immutable, got %+v", res)
+	}
+	if res := ClassifyConfigPatch(base, map[string]any{"capabilities": map[string]any{"allow_ssh": "yes"}}); res.MaxTier != TierExpand {
+		t.Fatalf("expected non-bool capability TierExpand, got %+v", res)
+	}
+
+	// 6. logging.payload_mode unset -> full, level info -> debug, retention_days change must be TierExpand.
+	if res := ClassifyConfigPatch(base, map[string]any{"logging": map[string]any{"payload_mode": "full"}}); res.MaxTier != TierExpand {
+		t.Fatalf("expected payload_mode unset->full TierExpand, got %+v", res)
+	}
+	if res := ClassifyConfigPatch(base, map[string]any{"logging": map[string]any{"level": "debug"}}); res.MaxTier != TierExpand {
+		t.Fatalf("expected logging.level info->debug TierExpand, got %+v", res)
+	}
+	if res := ClassifyConfigPatch(base, map[string]any{"logging": map[string]any{"retention_days": float64(1)}}); res.MaxTier != TierExpand {
+		t.Fatalf("expected logging.retention_days reduction TierExpand, got %+v", res)
+	}
+
+	// 7. plugins bypasses: invalid max_tier, non-bool enabled, NaN, empty/null include_tools.
+	for _, patch := range []map[string]any{
+		{"plugins": map[string]any{"p1": map[string]any{"max_tier": "INVALID"}}},
+		{"plugins": map[string]any{"p1": map[string]any{"enabled": "true"}}},
+		{"plugins": map[string]any{"p1": map[string]any{"max_tools": math.NaN()}}},
+		{"plugins": map[string]any{"p1": map[string]any{"max_tools": float64(0)}}},
+		{"plugins": map[string]any{"p1": map[string]any{"include_tools": []any{}}}},
+		{"plugins": map[string]any{"p1": map[string]any{"include_tools": nil}}},
+		{"plugins": map[string]any{"p1": "string-not-object"}},
+	} {
+		res := ClassifyConfigPatch(base, patch)
+		if res.MaxTier < TierExpand {
+			t.Fatalf("expected plugin patch %#v to be >= TierExpand, got %+v", patch, res)
+		}
+	}
+
+	// 8. permissions: appending ask after deny weakens last-match-wins -> TierExpand; extra keys -> TierExpand.
+	if res := ClassifyConfigPatch(base, map[string]any{
+		"permissions": []any{
+			map[string]any{"action": "edit_file", "resource": "**/.env", "effect": "deny"},
+			map[string]any{"action": "edit_file", "resource": "**/.env", "effect": "ask"},
+		},
+	}); res.MaxTier != TierExpand {
+		t.Fatalf("expected appending ask after deny to be TierExpand, got %+v", res)
+	}
+	if res := ClassifyConfigPatch(base, map[string]any{
+		"permissions": []any{
+			map[string]any{"action": "edit_file", "resource": "**/.env", "effect": "deny", "enabled": false},
+		},
+	}); res.MaxTier != TierExpand {
+		t.Fatalf("expected extra field in permission entry to be TierExpand, got %+v", res)
+	}
+
+	// 9. allowed_roots null / non-string / non-array and zero/negative/NaN quotas.
+	if res := ClassifyConfigPatch(base, map[string]any{"allowed_roots": nil}); res.MaxTier != TierExpand {
+		t.Fatalf("expected allowed_roots:nil TierExpand, got %+v", res)
+	}
+	if res := ClassifyConfigPatch(base, map[string]any{"allowed_roots": []any{"/workspace/a", 123}}); res.MaxTier != TierExpand {
+		t.Fatalf("expected non-string allowed_roots TierExpand, got %+v", res)
+	}
+	if res := ClassifyConfigPatch(base, map[string]any{"resources": map[string]any{"max_memory_mb": float64(0)}}); res.MaxTier != TierExpand {
+		t.Fatalf("expected zero max_memory_mb TierExpand, got %+v", res)
+	}
+	if res := ClassifyConfigPatch(base, map[string]any{"resources": map[string]any{"command_timeout_seconds": json.Number("NaN")}}); res.Valid {
+		t.Fatalf("expected NaN json.Number rejected, got %+v", res)
+	}
+
+	// 10. Merged must not alias caller patch slices.
+	patchSlice := []any{"/workspace/a"}
+	res := ClassifyConfigPatch(base, map[string]any{"allowed_roots": patchSlice})
+	patchSlice[0] = "/mutated"
+	mergedRoots := res.Merged["allowed_roots"].([]any)
+	if mergedRoots[0] != "/workspace/a" {
+		t.Fatalf("expected deep-copied merged slice, got %v", mergedRoots[0])
 	}
 }
 
 func TestClassifyConfigPatchBlocksSecretsAndAllowsSafeRefs(t *testing.T) {
 	base := map[string]any{"max_mode": "exec"}
 
-	// Raw GitLab PAT blocked.
-	pat := ClassifyConfigPatch(base, map[string]any{
-		"plugins": map[string]any{
-			"foo": map[string]any{
-				"env": map[string]any{"MY_TOKEN": "glpat-abcdefghijklmnop"},
-			},
-		},
-	})
-	if pat.Valid || !pat.SecretBlocked {
-		t.Fatalf("expected raw GitLab PAT to be blocked, got %+v", pat)
+	blockedCases := []struct {
+		name  string
+		patch map[string]any
+	}{
+		{"raw gitlab pat", map[string]any{"plugins": map[string]any{"foo": map[string]any{"env": map[string]any{"MY_TOKEN": "glpat-abcdefghijklmnop"}}}}},
+		{"embedded token in arg", map[string]any{"labels": []string{"--token=ghp_abcdefghijklmnop1234"}}},
+		{"typed env map secret", map[string]any{"env": map[string]string{"GITHUB_TOKEN": "x"}}},
+		{"protected hostEnv in secret_env", map[string]any{"plugins": map[string]any{"foo": map[string]any{"secret_env": map[string]any{"MY_OUT": "GRAFT_AGENT_TOKEN"}}}}},
+		{"protected hostEnv in secret_header_env", map[string]any{"plugins": map[string]any{"foo": map[string]any{"secret_header_env": map[string]any{"X-Out": "GITHUB_TOKEN"}}}}},
+		{"blocked Authorization header", map[string]any{"plugins": map[string]any{"foo": map[string]any{"headers": map[string]any{"Authorization": "Bearer abcdefghijklmnop"}}}}},
+		{"forbidden key name", map[string]any{"private_key": "harmless"}},
+		{"protected env override", map[string]any{"plugins": map[string]any{"foo": map[string]any{"secret_env": map[string]any{"GITHUB_TOKEN": "MY_HOST_KEY"}}}}},
+		{"postgres url userinfo", map[string]any{"labels": []any{"postgres://admin:s3cr3t@db.local:5432/app"}}},
+		{"uppercase HTTP userinfo", map[string]any{"labels": []any{"HTTP://u@x:p@host.example/a"}}},
+		{"bash_env override", map[string]any{"plugins": map[string]any{"foo": map[string]any{"env": map[string]any{"BASH_ENV": "/tmp/x"}}}}},
+		{"jwt compact", map[string]any{"labels": []any{"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3OCJ9.signature123"}}},
+	}
+	for _, tc := range blockedCases {
+		res := ClassifyConfigPatch(base, tc.patch)
+		if res.Valid || !res.SecretBlocked {
+			t.Fatalf("%s: expected SecretBlocked, got %+v", tc.name, res)
+		}
 	}
 
-	// Forbidden key name blocked.
-	keyName := ClassifyConfigPatch(base, map[string]any{"private_key": "harmless"})
-	if keyName.Valid || !keyName.SecretBlocked {
-		t.Fatalf("expected forbidden key name to be blocked, got %+v", keyName)
-	}
-
-	// Protected env override blocked.
-	protEnv := ClassifyConfigPatch(base, map[string]any{
-		"plugins": map[string]any{
-			"foo": map[string]any{
-				"secret_env": map[string]any{"GITHUB_TOKEN": "MY_HOST_KEY"},
-			},
-		},
-	})
-	if protEnv.Valid || !protEnv.SecretBlocked {
-		t.Fatalf("expected protected env override to be blocked, got %+v", protEnv)
+	// Query email must NOT false-positive as URL userinfo password.
+	if ContainsSecretMaterial("https://example.com:8443/reset?email=user@example.com") {
+		t.Fatal("unexpected false positive for email query parameter")
 	}
 
 	// Safe secret_env reference allowed (and classified as TierExpand because it adds env binding).
