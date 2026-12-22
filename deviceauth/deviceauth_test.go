@@ -135,6 +135,18 @@ func TestParseAPIErrorAndFatalAuth(t *testing.T) {
 	if IsFatalAuthError(ParseAPIError(http.StatusInternalServerError, []byte(`{"error":"boom"}`))) {
 		t.Fatal("expected 500 not to be fatal auth")
 	}
+
+	// Non-JSON HTML/proxy error bodies must be bounded cleanly on a UTF-8 boundary.
+	bigHTML := "<html>" + strings.Repeat("中", 400) + "</html>"
+	errHTML := ParseAPIError(http.StatusBadGateway, []byte(bigHTML))
+	if len(errHTML.Message) > maxRawAPIErrorBytes || !strings.HasSuffix(errHTML.Message, "...[truncated]") {
+		t.Fatalf("expected truncated non-JSON message <= %d bytes, got len=%d msg=%q", maxRawAPIErrorBytes, len(errHTML.Message), errHTML.Message)
+	}
+	bigJSON := `{"error":"invalid_request","message":"` + strings.Repeat("x", 4000) + `"}`
+	errBigJSON := ParseAPIError(http.StatusBadRequest, []byte(bigJSON))
+	if len(errBigJSON.Message) > maxAPIErrorMessageBytes || !strings.HasSuffix(errBigJSON.Message, "...[truncated]") {
+		t.Fatalf("expected truncated JSON message <= %d bytes, got len=%d", maxAPIErrorMessageBytes, len(errBigJSON.Message))
+	}
 }
 
 func TestClientStartPollRevokeAndRedirects(t *testing.T) {
