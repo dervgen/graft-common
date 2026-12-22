@@ -44,16 +44,34 @@ func destructiveToolAnnotations(title string) ToolAnnotations {
 	}
 }
 
-// DefaultCatalog returns the 11 orthogonal MCP tools defined in RFC-0001, RFC-0003, RFC-0005, and PLAN-0007:
-// list_workspaces, fork_workspace, workspace_context, list_files, read_file, search_text, git_inspect, edit_file, run_command, task_status, workspace_notes.
+// DefaultCatalog returns the 19 orthogonal core MCP tools (replacing generic run_command with semantic dev actions):
+// list_workspaces, fork_workspace, workspace_context, list_files, read_file, search_text, inspect_file, git_inspect, edit_file, workspace_notes,
+// run_tests, run_check, format_code, build_project, run_recipe, manage_deps, run_custom, task_status, task_cancel.
 func DefaultCatalog() []ToolSpec {
 	wsProp := map[string]any{
 		"type":        "string",
 		"description": "Opaque workspace / worktree identifier (e.g. wt_pr98).",
 	}
+	roDepsProp := map[string]any{
+		"type":        "array",
+		"items":       map[string]any{"type": "string"},
+		"description": "Optional read-only sibling workspace/baseline IDs (max 4, '<ws_id>' or '<ws_id>:<mount_name>') mounted under /workspace/<name> alongside the writable target workspace under /workspace/<target_repo>.",
+	}
+	waitProp := map[string]any{"type": "integer", "description": "Max seconds to wait synchronously before returning running + task_id (0..300; prefer 180..300 to minimize polling prompts)."}
+	timeoutProp := map[string]any{"type": "integer", "description": "Execution timeout ceiling (default 60, max 300)."}
+	switchProp := map[string]any{"type": "boolean", "description": "Explicitly allow switching away from the session's bound workspace."}
 
 	readOnlyAnn := readOnlyToolAnnotations
 	destructiveAnn := destructiveToolAnnotations
+	safeExecAnn := func(title string) ToolAnnotations {
+		return ToolAnnotations{
+			Title:           title,
+			ReadOnlyHint:    boolPtr(false),
+			DestructiveHint: boolPtr(false),
+			IdempotentHint:  boolPtr(true),
+			OpenWorldHint:   boolPtr(false),
+		}
+	}
 
 	return []ToolSpec{
 		{
@@ -94,7 +112,7 @@ func DefaultCatalog() []ToolSpec {
 		},
 		{
 			Name:         "workspace_context",
-			Description:  "Discover repo guidelines (AGENTS.md, GEMINI.md, .agents/rules), progressive skill index (.agents/skills), toolchain hints, persisted workspace_notes, and optional repo_map.",
+			Description:  "Discover repo guidelines (AGENTS.md, GEMINI.md, .agents/rules), progressive skill index (.agents/skills), toolchain hints, runnable recipes (just/make/package.json scripts), custom_commands, active command_profiles, persisted workspace_notes, and optional repo_map.",
 			RequiredMode: workspace.ModeRead,
 			Annotations:  readOnlyAnn("Workspace Context"),
 			InputSchema: map[string]any{
@@ -199,6 +217,24 @@ func DefaultCatalog() []ToolSpec {
 			},
 		},
 		{
+			Name:         "inspect_file",
+			Description:  "Pure-Go read-only file metadata and structural inspection inside a workspace via os.OpenRoot (stat, wc, sha256, diff_files, json_query, yaml_query; replaces core-safe subprocess utilities with zero shell overhead).",
+			RequiredMode: workspace.ModeRead,
+			Annotations:  readOnlyAnn("Inspect File"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workspace_id":  wsProp,
+					"action":        map[string]any{"type": "string", "enum": []string{"stat", "wc", "sha256", "diff_files", "json_query", "yaml_query"}, "description": "Inspection action: stat, wc, sha256, diff_files, json_query, or yaml_query."},
+					"path":          map[string]any{"type": "string", "description": "Workspace-relative file path."},
+					"compare_path":  map[string]any{"type": "string", "description": "Second workspace-relative file path (required for action='diff_files')."},
+					"query":         map[string]any{"type": "string", "description": "Dot/index path query for json_query or yaml_query (e.g. 'scripts.test' or 'items[0].name'; omit for top-level keys/summary)."},
+					"context_lines": map[string]any{"type": "integer", "description": "Unified diff context lines for diff_files (0..10, default 3)."},
+				},
+				"required": []string{"workspace_id", "action", "path"},
+			},
+		},
+		{
 			Name:         "git_inspect",
 			Description:  "Inspect workspace git state (status, conflicts, diff_stat, diff, log, show, or blame; supports safe base_ref/head_ref ranges and 48 KiB diff pagination).",
 			RequiredMode: workspace.ModeRead,
@@ -285,49 +321,161 @@ func DefaultCatalog() []ToolSpec {
 			},
 		},
 		{
-			Name:         "run_command",
-			Description:  "Run an allowlisted command inside an isolated sandboxed exec workspace (prefer wait_seconds=180..300 to avoid polling; if detached, poll with read-only task_status; output capped at 32 KiB).",
+			Name:         "run_tests",
+			Description:  "Run allowlisted unit or integration tests inside an isolated sandboxed exec workspace (auto-detects ecosystem runner or honors runner; prefer wait_seconds=180..300; if detached, poll with read-only task_status and cancel with task_cancel).",
 			RequiredMode: workspace.ModeExec,
-			Annotations:  destructiveAnn("Run Command"),
+			Annotations:  safeExecAnn("Run Tests"),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"workspace_id": wsProp,
-					"action": map[string]any{
-						"type":        "string",
-						"enum":        []string{"run", "status", "kill"},
-						"description": "Execution action: run (default), status (legacy alias for read-only task_status), or kill (terminate task_id).",
-					},
-					"argv": map[string]any{
-						"type":        "array",
-						"items":       map[string]any{"type": "string"},
-						"description": "Direct command argv when action='run' (e.g. [\"go\", \"test\", \"./...\"]).",
-					},
-					"task_id":         map[string]any{"type": "string", "description": "Background task identifier for action='status' or 'kill'."},
-					"wait_seconds":    map[string]any{"type": "integer", "description": "Max seconds to wait synchronously before returning running + task_id (0..300; prefer 180..300 to minimize polling prompts)."},
-					"timeout_seconds": map[string]any{"type": "integer", "description": "Execution timeout ceiling (default 60, max 300)."},
-					"offset_bytes":    map[string]any{"type": "integer", "description": "Optional byte offset for paging status output."},
-					"max_bytes":       map[string]any{"type": "integer", "description": "Optional page size in bytes when offset_bytes is provided (max 32768)."},
-					"ro_deps": map[string]any{
-						"type":        "array",
-						"items":       map[string]any{"type": "string"},
-						"description": "Optional read-only sibling workspace/baseline IDs (max 4, '<ws_id>' or '<ws_id>:<mount_name>') mounted under /workspace/<name> alongside the writable target workspace under /workspace/<target_repo>.",
-					},
-					"switch_workspace": map[string]any{"type": "boolean", "description": "Explicitly allow switching away from the session's bound workspace."},
+					"workspace_id":     wsProp,
+					"runner":           map[string]any{"type": "string", "enum": []string{"auto", "go", "pytest", "vitest", "jest", "mocha", "cargo", "ctest", "bazel", "bazelisk", "dotnet", "gradle", "maven", "rspec", "phpunit", "dart", "flutter", "swift", "zig", "mix"}, "description": "Test runner (default 'auto' from detected project manifests)."},
+					"targets":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional package, file, or Bazel/Cargo test targets (e.g. [\"./...\"] or [\"//tests:test_core\"])."},
+					"filter":           map[string]any{"type": "string", "description": "Optional test name pattern or keyword filter (e.g. -run, -k, -t, --test_filter)."},
+					"race":             map[string]any{"type": "boolean", "description": "Enable race detector when supported (e.g. go test -race)."},
+					"verbose":          map[string]any{"type": "boolean", "description": "Enable verbose test output when supported."},
+					"fail_fast":        map[string]any{"type": "boolean", "description": "Stop after first failure when supported."},
+					"ro_deps":          roDepsProp,
+					"wait_seconds":     waitProp,
+					"timeout_seconds":  timeoutProp,
+					"switch_workspace": switchProp,
 				},
 				"required": []string{"workspace_id"},
 			},
 		},
 		{
+			Name:         "run_check",
+			Description:  "Run read-only static checks inside an isolated sandboxed exec workspace (lint, typecheck, vet, fmt_check, security; never mutates workspace files; prefer wait_seconds=180..300).",
+			RequiredMode: workspace.ModeExec,
+			Annotations:  readOnlyAnn("Run Checks"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workspace_id":     wsProp,
+					"checks":           map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"all", "fmt_check", "lint", "typecheck", "vet", "security"}}, "description": "Check categories to run (default [\"all\"] for detected repo toolchains)."},
+					"tool":             map[string]any{"type": "string", "description": "Optional specific allowlisted check binary (e.g. 'golangci-lint', 'ruff', 'mypy', 'eslint', 'tsc', 'clang-tidy', 'staticcheck', 'govulncheck')."},
+					"targets":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional target paths or packages."},
+					"ro_deps":          roDepsProp,
+					"wait_seconds":     waitProp,
+					"timeout_seconds":  timeoutProp,
+					"switch_workspace": switchProp,
+				},
+				"required": []string{"workspace_id"},
+			},
+		},
+		{
+			Name:         "format_code",
+			Description:  "Format source files inside a writable exec workspace using an allowlisted formatter (auto-detected or explicit tool); pass check_only=true to verify without modifying files.",
+			RequiredMode: workspace.ModeExec,
+			Annotations:  safeExecAnn("Format Code"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workspace_id":     wsProp,
+					"paths":            map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional workspace-relative files or directories to format (default '.')."},
+					"tool":             map[string]any{"type": "string", "enum": []string{"auto", "gofmt", "ruff", "black", "prettier", "biome", "rustfmt", "clang-format", "ktlint", "dotnet"}, "description": "Formatter binary (default 'auto')."},
+					"check_only":       map[string]any{"type": "boolean", "description": "When true, check formatting without writing changes."},
+					"wait_seconds":     waitProp,
+					"timeout_seconds":  timeoutProp,
+					"switch_workspace": switchProp,
+				},
+				"required": []string{"workspace_id"},
+			},
+		},
+		{
+			Name:         "build_project",
+			Description:  "Compile or build targets inside an isolated sandboxed exec workspace using CategoryBuild toolchains (including validated ./gradlew and ./mvnw wrappers; prefer wait_seconds=180..300).",
+			RequiredMode: workspace.ModeExec,
+			Annotations:  safeExecAnn("Build Project"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workspace_id":     wsProp,
+					"tool":             map[string]any{"type": "string", "enum": []string{"auto", "go", "bazel", "bazelisk", "cmake", "ninja", "meson", "cargo", "tsc", "vite", "esbuild", "dotnet", "gradle", "maven", "swift", "zig", "maturin", "nvcc"}, "description": "Build tool (default 'auto')."},
+					"targets":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional build targets or packages (e.g. [\"//...\"] or [\"./cmd/app\"])."},
+					"profile":          map[string]any{"type": "string", "enum": []string{"debug", "release"}, "description": "Optional build profile (debug or release)."},
+					"ro_deps":          roDepsProp,
+					"wait_seconds":     waitProp,
+					"timeout_seconds":  timeoutProp,
+					"switch_workspace": switchProp,
+				},
+				"required": []string{"workspace_id"},
+			},
+		},
+		{
+			Name:         "run_recipe",
+			Description:  "Execute a named project task recipe explicitly declared in the workspace's justfile, Makefile, Taskfile, or package.json scripts (discovered via workspace_context.recipes; rejects undeclared recipes).",
+			RequiredMode: workspace.ModeExec,
+			Annotations:  destructiveAnn("Run Project Recipe"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workspace_id":     wsProp,
+					"runner":           map[string]any{"type": "string", "enum": []string{"just", "make", "task", "npm", "pnpm", "yarn", "bun"}, "description": "Task runner declaring the recipe."},
+					"recipe":           map[string]any{"type": "string", "description": "Exact recipe, Make target, or package.json script name declared in the workspace."},
+					"args":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional arguments passed to the recipe."},
+					"ro_deps":          roDepsProp,
+					"wait_seconds":     waitProp,
+					"timeout_seconds":  timeoutProp,
+					"switch_workspace": switchProp,
+				},
+				"required": []string{"workspace_id", "runner", "recipe"},
+			},
+		},
+		{
+			Name:         "manage_deps",
+			Description:  "Inspect, verify, or lockfile-sync project dependencies safely (defaults to offline=true, --frozen, and --ignore-scripts; zero arbitrary lifecycle scripts).",
+			RequiredMode: workspace.ModeExec,
+			Annotations: ToolAnnotations{
+				Title:           "Manage Dependencies",
+				ReadOnlyHint:    boolPtr(false),
+				DestructiveHint: boolPtr(true),
+				IdempotentHint:  boolPtr(false),
+				OpenWorldHint:   boolPtr(true),
+			},
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workspace_id":     wsProp,
+					"action":           map[string]any{"type": "string", "enum": []string{"check", "list_outdated", "verify", "sync_locked"}, "description": "Dependency action: check, list_outdated, verify, or sync_locked."},
+					"ecosystem":        map[string]any{"type": "string", "enum": []string{"auto", "go", "npm", "pnpm", "yarn", "bun", "python", "uv", "cargo", "dotnet", "bazel"}, "description": "Dependency ecosystem (default 'auto')."},
+					"offline":          map[string]any{"type": "boolean", "description": "Stay strictly offline using cached/vendored dependencies (default true)."},
+					"wait_seconds":     waitProp,
+					"timeout_seconds":  timeoutProp,
+					"switch_workspace": switchProp,
+				},
+				"required": []string{"workspace_id", "action"},
+			},
+		},
+		{
+			Name:         "run_custom",
+			Description:  "Execute a project-specific command explicitly registered by alias in agent.json custom_commands[] (never accepts arbitrary binaries or paths).",
+			RequiredMode: workspace.ModeExec,
+			Annotations:  destructiveAnn("Run Custom Command"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workspace_id":     wsProp,
+					"name":             map[string]any{"type": "string", "description": "Registered alias matching custom_commands[].name in agent.json (listed by workspace_context)."},
+					"args":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional arguments passed to the registered command."},
+					"ro_deps":          roDepsProp,
+					"wait_seconds":     waitProp,
+					"timeout_seconds":  timeoutProp,
+					"switch_workspace": switchProp,
+				},
+				"required": []string{"workspace_id", "name"},
+			},
+		},
+		{
 			Name:         "task_status",
-			Description:  "Read-only status check and paginated output reader for an async background task started by run_command, ssh_exec, or colab_exec (safe to poll without mutating workspace state).",
+			Description:  "Read-only status check and paginated output reader for an async background task started by run_tests, run_check, format_code, build_project, run_recipe, manage_deps, run_custom, ssh_run_task, or colab_run_task (safe to poll without mutating workspace state).",
 			RequiredMode: workspace.ModeExec,
 			Annotations:  readOnlyAnn("Poll Task Status"),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"task_id":      map[string]any{"type": "string", "description": "Background task identifier returned by run_command, ssh_exec, or colab_exec."},
-					"workspace_id": map[string]any{"type": "string", "description": "Workspace identifier associated with the task (required for local tasks and tasks started with workspace_id; omit only for standalone ssh_exec/colab_exec tasks)."},
+					"task_id":      map[string]any{"type": "string", "description": "Background task identifier."},
+					"workspace_id": map[string]any{"type": "string", "description": "Workspace identifier associated with the task (required for local tasks and tasks started with workspace_id; omit only for standalone ssh/colab tasks)."},
 					"runner": map[string]any{
 						"type":        "string",
 						"enum":        []string{"auto", "local", "ssh", "colab"},
@@ -335,6 +483,31 @@ func DefaultCatalog() []ToolSpec {
 					},
 					"offset_bytes": map[string]any{"type": "integer", "description": "Optional byte offset for paging captured output."},
 					"max_bytes":    map[string]any{"type": "integer", "description": "Optional page size in bytes when offset_bytes is provided (max 32768)."},
+				},
+				"required": []string{"task_id"},
+			},
+		},
+		{
+			Name:         "task_cancel",
+			Description:  "Cancel a running async background task started locally, via ssh_run_task, or via colab_run_task.",
+			RequiredMode: workspace.ModeExec,
+			Annotations: ToolAnnotations{
+				Title:           "Cancel Background Task",
+				ReadOnlyHint:    boolPtr(false),
+				DestructiveHint: boolPtr(true),
+				IdempotentHint:  boolPtr(true),
+				OpenWorldHint:   boolPtr(false),
+			},
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"task_id":      map[string]any{"type": "string", "description": "Background task identifier to cancel."},
+					"workspace_id": map[string]any{"type": "string", "description": "Workspace identifier associated with the task (required for local tasks and workspace-bound remote tasks)."},
+					"runner": map[string]any{
+						"type":        "string",
+						"enum":        []string{"auto", "local", "ssh", "colab"},
+						"description": "Optional task runner filter: auto (default), local, ssh, or colab.",
+					},
 				},
 				"required": []string{"task_id"},
 			},
@@ -389,14 +562,15 @@ func DefaultCatalog() []ToolSpec {
 
 // CapabilityPolicy holds unified opt-in MCP capability flags with positive Allow* polarity.
 type CapabilityPolicy struct {
-	AllowMCPFork        bool
-	AllowMCPGitHub      bool
-	AllowMCPGitHubRead  *bool
-	AllowMCPGitHubWrite *bool
-	AllowMCPInitEnv     bool
-	AllowMCPSSH         bool
-	AllowMCPColab       bool
-	AllowMCPFleet       bool
+	AllowMCPFork          bool
+	AllowMCPGitHub        bool
+	AllowMCPGitHubRead    *bool
+	AllowMCPGitHubWrite   *bool
+	AllowMCPInitEnv       bool
+	AllowMCPSSH           bool
+	AllowMCPColab         bool
+	AllowMCPFleet         bool
+	AllowLegacyRunCommand bool
 }
 
 // CatalogOptions aliases CapabilityPolicy for backward compatibility with catalog callers.
@@ -420,14 +594,15 @@ func (p CapabilityPolicy) ResolveGitHubForMode(mode workspace.PermissionMode) (a
 func (p CapabilityPolicy) ToMap() map[string]bool {
 	ghRead, ghWrite := p.ResolveGitHub()
 	return map[string]bool{
-		"allow_mcp_fork":         p.AllowMCPFork,
-		"allow_mcp_github":       ghRead || ghWrite,
-		"allow_mcp_github_read":  ghRead,
-		"allow_mcp_github_write": ghWrite,
-		"allow_mcp_initenv":      p.AllowMCPInitEnv,
-		"allow_mcp_ssh":          p.AllowMCPSSH,
-		"allow_mcp_colab":        p.AllowMCPColab,
-		"allow_mcp_fleet":        p.AllowMCPFleet,
+		"allow_mcp_fork":           p.AllowMCPFork,
+		"allow_mcp_github":         ghRead || ghWrite,
+		"allow_mcp_github_read":    ghRead,
+		"allow_mcp_github_write":   ghWrite,
+		"allow_mcp_initenv":        p.AllowMCPInitEnv,
+		"allow_mcp_ssh":            p.AllowMCPSSH,
+		"allow_mcp_colab":          p.AllowMCPColab,
+		"allow_mcp_fleet":          p.AllowMCPFleet,
+		"allow_legacy_run_command": p.AllowLegacyRunCommand,
 	}
 }
 
@@ -491,7 +666,60 @@ func CatalogWithCapabilityOptions(opts CatalogOptions) []ToolSpec {
 	if opts.AllowMCPFleet {
 		out = append(out, FleetCatalog()...)
 	}
+	if opts.AllowLegacyRunCommand {
+		out = append(out, LegacyRunCommandCatalog()...)
+		if opts.AllowMCPSSH {
+			out = append(out, LegacySSHExecCatalog()...)
+		}
+		if opts.AllowMCPColab {
+			out = append(out, LegacyColabExecCatalog()...)
+		}
+	}
 	return out
+}
+
+// LegacyRunCommandCatalog returns the deprecated generic run_command tool gated by AllowLegacyRunCommand (default false).
+func LegacyRunCommandCatalog() []ToolSpec {
+	wsProp := map[string]any{
+		"type":        "string",
+		"description": "Opaque workspace / worktree identifier (e.g. wt_pr98).",
+	}
+	return []ToolSpec{
+		{
+			Name:         "run_command",
+			Description:  "[DEPRECATED] Legacy generic command runner; prefer semantic tools (run_tests, run_check, format_code, build_project, run_recipe, manage_deps, run_custom, inspect_file, task_status, task_cancel).",
+			RequiredMode: workspace.ModeExec,
+			Annotations:  destructiveToolAnnotations("Run Command (Legacy)"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workspace_id": wsProp,
+					"action": map[string]any{
+						"type":        "string",
+						"enum":        []string{"run", "status", "kill"},
+						"description": "Execution action: run (default), status (legacy alias for task_status), or kill (legacy alias for task_cancel).",
+					},
+					"argv": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "Direct command argv when action='run'.",
+					},
+					"task_id":         map[string]any{"type": "string", "description": "Background task identifier for action='status' or 'kill'."},
+					"wait_seconds":    map[string]any{"type": "integer", "description": "Max seconds to wait synchronously (0..300)."},
+					"timeout_seconds": map[string]any{"type": "integer", "description": "Execution timeout ceiling (default 60, max 300)."},
+					"offset_bytes":    map[string]any{"type": "integer", "description": "Optional byte offset for paging status output."},
+					"max_bytes":       map[string]any{"type": "integer", "description": "Optional page size in bytes (max 32768)."},
+					"ro_deps": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "Optional read-only sibling workspace/baseline IDs (max 4).",
+					},
+					"switch_workspace": map[string]any{"type": "boolean", "description": "Explicitly allow switching away from the session's bound workspace."},
+				},
+				"required": []string{"workspace_id"},
+			},
+		},
+	}
 }
 
 // FleetCatalog returns the 3 orthogonal cross-repo review tools (RFC-0009):
@@ -959,26 +1187,59 @@ func SSHRemoteCatalog() []ToolSpec {
 			},
 		},
 		{
-			Name:         "ssh_exec",
-			Description:  "Sync sanitized workspace code (never .git or secrets) to a host-registered SSH machine and execute an allowlisted build/test command (prefer wait_seconds=180..300; if detached, poll with read-only task_status and offset_bytes paging).",
+			Name:         "ssh_run_task",
+			Description:  "Sync sanitized workspace code (never .git or secrets) to a host-registered SSH machine and execute a categorized allowlisted task (test, build, check, or diag). Prefer wait_seconds=180..300; if detached, poll with task_status and cancel with task_cancel.",
 			RequiredMode: workspace.ModeExec,
-			Annotations:  destructiveToolAnnotations("Run Test via SSH Target"),
+			Annotations:  destructiveToolAnnotations("Run Task via SSH Target"),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
+					"category":         map[string]any{"type": "string", "enum": []string{"test", "build", "check", "diag"}, "description": "Required execution category enforced against host command profiles and target allowlist."},
+					"argv":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Allowlisted command argv to run remotely (e.g. [\"bazel\", \"test\", \"//tests:test_core\"])."},
 					"target_id":        map[string]any{"type": "string", "description": "Registered SSH target identifier (optional when a single or default target is configured)."},
 					"workspace_id":     map[string]any{"type": "string", "description": "Optional workspace or baseline ID to sync and execute inside."},
 					"ro_deps":          roDepsProp,
 					"subdir":           map[string]any{"type": "string", "description": "Optional relative working directory inside the synced workspace."},
 					"sync":             map[string]any{"type": "boolean", "description": "Sync workspace snapshot before executing (default true when workspace_id is set)."},
-					"action":           map[string]any{"type": "string", "enum": []string{"run", "status", "kill"}, "description": "Execution action: run (default), status (legacy alias for read-only task_status), or kill."},
-					"argv":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Allowlisted command argv to run remotely (e.g. [\"bazel\", \"test\", \"//tests:test_core\"])."},
-					"task_id":          map[string]any{"type": "string", "description": "Background task identifier for action='status' or 'kill'."},
 					"wait_seconds":     map[string]any{"type": "integer", "description": "Synchronous wait window before returning running + task_id (0..300; prefer 180..300 to minimize polling prompts)."},
 					"timeout_seconds":  map[string]any{"type": "integer", "description": "Remote command timeout ceiling (default 120, max 1800)."},
-					"offset_bytes":     map[string]any{"type": "integer", "description": "Optional byte offset for paging status output."},
-					"max_bytes":        map[string]any{"type": "integer", "description": "Optional page size in bytes when offset_bytes is provided (max 32768)."},
 					"switch_workspace": map[string]any{"type": "boolean", "description": "Explicitly allow switching away from the session's bound workspace."},
+				},
+				"required": []string{"category", "argv"},
+			},
+		},
+	}
+}
+
+// LegacySSHExecCatalog returns the deprecated ssh_exec forwarding alias gated by AllowLegacyRunCommand.
+func LegacySSHExecCatalog() []ToolSpec {
+	roDepsProp := map[string]any{
+		"type":        "array",
+		"items":       map[string]any{"type": "string"},
+		"description": "Optional sibling workspace/baseline IDs (max 4) synced read-only alongside workspace_id.",
+	}
+	return []ToolSpec{
+		{
+			Name:         "ssh_exec",
+			Description:  "[DEPRECATED] Legacy alias for ssh_run_task; use ssh_run_task, task_status, and task_cancel instead.",
+			RequiredMode: workspace.ModeExec,
+			Annotations:  destructiveToolAnnotations("Run Test via SSH Target (Legacy)"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"target_id":        map[string]any{"type": "string"},
+					"workspace_id":     map[string]any{"type": "string"},
+					"ro_deps":          roDepsProp,
+					"subdir":           map[string]any{"type": "string"},
+					"sync":             map[string]any{"type": "boolean"},
+					"action":           map[string]any{"type": "string", "enum": []string{"run", "status", "kill"}},
+					"argv":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"task_id":          map[string]any{"type": "string"},
+					"wait_seconds":     map[string]any{"type": "integer"},
+					"timeout_seconds":  map[string]any{"type": "integer"},
+					"offset_bytes":     map[string]any{"type": "integer"},
+					"max_bytes":        map[string]any{"type": "integer"},
+					"switch_workspace": map[string]any{"type": "boolean"},
 				},
 			},
 		},
@@ -1024,27 +1285,25 @@ func ColabCatalog() []ToolSpec {
 			},
 		},
 		{
-			Name:         "colab_exec",
-			Description:  "Upload sanitized workspace files (optional) to an active Colab lease and execute an allowlisted test/probe command inside an isolated timestamped /tmp directory with strict GRAFT_EXIT_CODE sentinel checking (prefer wait_seconds=180..300; if detached, poll with read-only task_status).",
+			Name:         "colab_run_task",
+			Description:  "Upload sanitized workspace files (optional) to an active Colab lease and execute a categorized allowlisted task (test, build, check, or gpu_diag) inside an isolated timestamped /tmp directory with strict GRAFT_EXIT_CODE sentinel checking (prefer wait_seconds=180..300; if detached, poll with task_status and cancel with task_cancel).",
 			RequiredMode: workspace.ModeExec,
-			Annotations:  destructiveToolAnnotations("Run Test on Colab Lease"),
+			Annotations:  destructiveToolAnnotations("Run Task on Colab Lease"),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"lease_id":         map[string]any{"type": "string", "description": "Active Colab lease identifier from colab_apply (required for action='run')."},
+					"lease_id":         map[string]any{"type": "string", "description": "Active Colab lease identifier from colab_apply."},
+					"category":         map[string]any{"type": "string", "enum": []string{"test", "build", "check", "gpu_diag"}, "description": "Required execution category enforced against allowed commands."},
+					"argv":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Allowlisted command argv to run inside Colab (e.g. [\"pytest\", \"-q\"] or [\"nvidia-smi\"])."},
 					"workspace_id":     map[string]any{"type": "string", "description": "Optional workspace or baseline ID to upload cleanly into the Colab run dir."},
 					"ro_deps":          roDepsProp,
 					"subdir":           map[string]any{"type": "string", "description": "Optional relative working directory inside the uploaded workspace."},
 					"python_env":       map[string]any{"type": "string", "enum": []string{"auto", "venv312", "system"}, "description": "Python interpreter selection for python/pytest (auto prefers /content/.cache/venv312 or /content/venv312 when present)."},
-					"action":           map[string]any{"type": "string", "enum": []string{"run", "status", "kill"}, "description": "Execution action: run (default), status (legacy alias for read-only task_status), or kill."},
-					"argv":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Allowlisted command argv to run inside Colab (e.g. [\"pytest\", \"-q\"] or [\"nvidia-smi\"])."},
-					"task_id":          map[string]any{"type": "string", "description": "Background task identifier for action='status' or 'kill'."},
 					"wait_seconds":     map[string]any{"type": "integer", "description": "Synchronous wait window before returning running + task_id (0..300; prefer 180..300 to minimize polling prompts)."},
 					"timeout_seconds":  map[string]any{"type": "integer", "description": "Execution timeout ceiling (default 300, max 1800)."},
-					"offset_bytes":     map[string]any{"type": "integer", "description": "Optional byte offset for paging status output."},
-					"max_bytes":        map[string]any{"type": "integer", "description": "Optional page size in bytes when offset_bytes is provided (max 32768)."},
 					"switch_workspace": map[string]any{"type": "boolean", "description": "Explicitly allow switching away from the session's bound workspace."},
 				},
+				"required": []string{"lease_id", "category", "argv"},
 			},
 		},
 		{
@@ -1058,6 +1317,41 @@ func ColabCatalog() []ToolSpec {
 					"lease_id": map[string]any{"type": "string", "description": "Colab lease identifier to stop and release."},
 				},
 				"required": []string{"lease_id"},
+			},
+		},
+	}
+}
+
+// LegacyColabExecCatalog returns the deprecated colab_exec forwarding alias gated by AllowLegacyRunCommand.
+func LegacyColabExecCatalog() []ToolSpec {
+	roDepsProp := map[string]any{
+		"type":        "array",
+		"items":       map[string]any{"type": "string"},
+		"description": "Optional sibling workspace/baseline IDs (max 4) packed read-only alongside workspace_id.",
+	}
+	return []ToolSpec{
+		{
+			Name:         "colab_exec",
+			Description:  "[DEPRECATED] Legacy alias for colab_run_task; use colab_run_task, task_status, and task_cancel instead.",
+			RequiredMode: workspace.ModeExec,
+			Annotations:  destructiveToolAnnotations("Run Test on Colab Lease (Legacy)"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"lease_id":         map[string]any{"type": "string"},
+					"workspace_id":     map[string]any{"type": "string"},
+					"ro_deps":          roDepsProp,
+					"subdir":           map[string]any{"type": "string"},
+					"python_env":       map[string]any{"type": "string", "enum": []string{"auto", "venv312", "system"}},
+					"action":           map[string]any{"type": "string", "enum": []string{"run", "status", "kill"}},
+					"argv":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"task_id":          map[string]any{"type": "string"},
+					"wait_seconds":     map[string]any{"type": "integer"},
+					"timeout_seconds":  map[string]any{"type": "integer"},
+					"offset_bytes":     map[string]any{"type": "integer"},
+					"max_bytes":        map[string]any{"type": "integer"},
+					"switch_workspace": map[string]any{"type": "boolean"},
+				},
 			},
 		},
 	}
