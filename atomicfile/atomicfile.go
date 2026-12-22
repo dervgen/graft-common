@@ -47,15 +47,16 @@ func WriteFile(target string, data []byte, dirPerm, filePerm os.FileMode) error 
 		_ = tmp.Close()
 		return fmt.Errorf("atomicfile: write temp %q: %w", tmpName, err)
 	}
+	if err := tmp.Chmod(filePerm); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("atomicfile: chmod temp %q: %w", tmpName, err)
+	}
 	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
 		return fmt.Errorf("atomicfile: sync temp %q: %w", tmpName, err)
 	}
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("atomicfile: close temp %q: %w", tmpName, err)
-	}
-	if err := os.Chmod(tmpName, filePerm); err != nil {
-		return fmt.Errorf("atomicfile: chmod temp %q: %w", tmpName, err)
 	}
 	if err := os.Rename(tmpName, target); err != nil {
 		return fmt.Errorf("atomicfile: rename %q -> %q: %w", tmpName, target, err)
