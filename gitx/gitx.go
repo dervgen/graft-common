@@ -159,6 +159,10 @@ func Run(ctx context.Context, opts Options, args ...string) (Result, error) {
 	ConfigureCommandCancellation(cmd, waitDelay)
 	if opts.Dir != "" {
 		cmd.Dir = opts.Dir
+	} else if wd, err := os.Getwd(); err != nil || wd == "" {
+		cmd.Dir = os.TempDir()
+	} else if _, err := os.Stat(wd); err != nil {
+		cmd.Dir = os.TempDir()
 	}
 	cmd.Env = MinimalEnv(opts.ExtraEnv)
 	if opts.Stdin != nil {

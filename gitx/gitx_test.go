@@ -2,6 +2,8 @@ package gitx
 
 import (
 	"context"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -78,5 +80,32 @@ func TestRunRespectsLimits(t *testing.T) {
 	resCancel, _ := Run(context.Background(), Options{StdoutLimit: 4, StderrLimit: 1024, CancelOnOverflow: true}, "version")
 	if !resCancel.Truncated || len(resCancel.Stdout) != 4 {
 		t.Fatalf("unexpected CancelOnOverflow result: %+v", resCancel)
+	}
+}
+
+func TestRunSurvivesDeletedWorkingDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not allow removing the active working directory")
+	}
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("os.Getwd: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = os.Chdir(origWD)
+	})
+	ephemeral := t.TempDir()
+	if err := os.Chdir(ephemeral); err != nil {
+		t.Fatalf("os.Chdir: %v", err)
+	}
+	if err := os.RemoveAll(ephemeral); err != nil {
+		t.Fatalf("os.RemoveAll: %v", err)
+	}
+	res, err := Run(context.Background(), Options{StdoutLimit: 1024, StderrLimit: 1024}, "version")
+	if err != nil {
+		t.Fatalf("Run(git version) in deleted cwd failed: %v", err)
+	}
+	if !strings.HasPrefix(res.Stdout, "git version") {
+		t.Fatalf("unexpected stdout: %q", res.Stdout)
 	}
 }
