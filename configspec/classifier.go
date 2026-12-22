@@ -1038,14 +1038,12 @@ func logLevelRank(v any) (int, bool) {
 	switch s {
 	case "error":
 		return 1, true
-	case "warn":
+	case "warn", "warning":
 		return 2, true
 	case "info":
 		return 3, true
 	case "debug":
 		return 4, true
-	case "trace":
-		return 5, true
 	default:
 		return 0, false
 	}
