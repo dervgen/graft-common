@@ -229,3 +229,107 @@ func TestAuditIdleWindowSplittingAndProbeExclusionAndFullRead(t *testing.T) {
 		t.Fatalf("expected python3 -c print probe NOT to clear stale verify, got %d", rep.StaleVerifyBeforeSubmitCount)
 	}
 }
+
+func TestAuditAndConvergenceRecognizeSemanticExecTools(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+
+	writeTurns := func(turns []LLMToolTurn) string {
+		t.Helper()
+		dir := t.TempDir()
+		f, err := os.Create(filepath.Join(dir, "interactions-"+now.Format("2006-01-02")+".jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, turn := range turns {
+			b, err := json.Marshal(turn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.Write(append(b, '\n')); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+
+	mkTurn := func(seq int, tool string, args map[string]any, exec ExecutionMeta) LLMToolTurn {
+		return LLMToolTurn{
+			TS:               now.Add(time.Duration(seq-10) * time.Minute),
+			EventType:        EventLLMToolTurn,
+			InteractionID:    "sem_" + tool + "_" + time.Duration(seq).String(),
+			SessionID:        "sess_sem",
+			SessionSeq:       seq,
+			PrincipalSubject: "oauth:cl_sem",
+			ClientName:       "Gemini",
+			Workspace:        WorkspaceSnapshot{ID: "ws_sem", Repo: "org/r"},
+			Tool:             ToolCallMeta{Name: tool, Args: args},
+			Execution:        exec,
+		}
+	}
+
+	okExec := ExecutionMeta{Outcome: "ok", ErrorCode: "E_OK", ExitCode: 0, TaskStatus: "completed"}
+	failExec := ExecutionMeta{Outcome: "error", ErrorCode: "E_CMD_NONZERO_EXIT", ExitCode: 1, TaskStatus: "completed"}
+
+	// 1. Semantic run_tests clears stale verify after edit_file.
+	dir1 := writeTurns([]LLMToolTurn{
+		mkTurn(1, "search_text", nil, okExec),
+		mkTurn(2, "edit_file", nil, okExec),
+		mkTurn(3, "run_tests", nil, okExec),
+		mkTurn(4, "github_submit_pr", nil, okExec),
+	})
+	rep1, err := LoadAuditFromDir(dir1, AuditFilter{Since: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep1.StaleVerifyBeforeSubmitCount != 0 {
+		t.Fatalf("expected run_tests to clear stale_verify, got %d", rep1.StaleVerifyBeforeSubmitCount)
+	}
+
+	// 2. Mutating format_code after run_tests re-triggers stale_verify; check_only=true clears it.
+	dir2 := writeTurns([]LLMToolTurn{
+		mkTurn(1, "search_text", nil, okExec),
+		mkTurn(2, "run_tests", nil, okExec),
+		mkTurn(3, "format_code", map[string]any{"check_only": false}, okExec),
+		mkTurn(4, "github_submit_pr", nil, okExec),
+	})
+	rep2, err := LoadAuditFromDir(dir2, AuditFilter{Since: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep2.StaleVerifyBeforeSubmitCount != 1 {
+		t.Fatalf("expected mutating format_code to invalidate verify, got %d", rep2.StaleVerifyBeforeSubmitCount)
+	}
+
+	dir3 := writeTurns([]LLMToolTurn{
+		mkTurn(1, "search_text", nil, okExec),
+		mkTurn(2, "edit_file", nil, okExec),
+		mkTurn(3, "format_code", map[string]any{"check_only": true}, okExec),
+		mkTurn(4, "github_submit_pr", nil, okExec),
+	})
+	rep3, err := LoadAuditFromDir(dir3, AuditFilter{Since: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep3.StaleVerifyBeforeSubmitCount != 0 {
+		t.Fatalf("expected format_code(check_only=true) to clear stale_verify, got %d", rep3.StaleVerifyBeforeSubmitCount)
+	}
+
+	// 3. checkTestConverged recognizes run_tests and ssh_run_task.
+	if !checkTestConverged([]LLMToolTurn{
+		mkTurn(1, "run_tests", nil, failExec),
+		mkTurn(2, "edit_file", nil, okExec),
+		mkTurn(3, "run_tests", nil, okExec),
+	}) {
+		t.Fatal("expected checkTestConverged=true for run_tests fail->edit->pass")
+	}
+	if !checkTestConverged([]LLMToolTurn{
+		mkTurn(1, "ssh_run_task", nil, failExec),
+		mkTurn(2, "edit_file", nil, okExec),
+		mkTurn(3, "ssh_run_task", nil, okExec),
+	}) {
+		t.Fatal("expected checkTestConverged=true for ssh_run_task fail->edit->pass")
+	}
+}
