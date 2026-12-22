@@ -2,6 +2,8 @@
 
 Canonical single source of truth for **Graft** product family styling (unified on **Tecton Indigo**: `#4f46e5` light / `#5258e2` dark) and the **SomLab** editorial lab profile (`#f6f7f4` warm paper + `#0f766e` / `#14b8a6` deep teal).
 
+> Authoritative cross-repo UI rules (`UI-01`..`UI-08`: zero hardcoding, token/scale contracts, same-row control pairing, cascade layers, accessibility, and automated gates) live in [STANDARDS.md](STANDARDS.md).
+
 ## Files
 
 - `tokens.json` — canonical schema v1 tokens (`tecton_reference`, `typography`, `radii`, `spacing`, `brands.graft`, `brands.somlab`).

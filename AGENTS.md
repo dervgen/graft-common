@@ -35,6 +35,9 @@
 6. **Backward Compatibility & Downstream Parity**:
    - Changes to `toolspec/catalog.go` or `toolspec/errors.go` are SSOT changes consumed by both `graft-server` (including `scripts/check-ssot-sync.sh` and `internal/protocol/tools.json`) and `graft-client` (including `protocol/tools.json`, `extensions/graft-web-plugin/shared/tools.js`, and `internal/tools/tools_ssot_test.go`).
    - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`. (Latest release target: `v0.3.1`.)
+7. **Design Token & UI Standards SSOT (`design-tokens/`)**:
+   - `design-tokens/tokens.json` (rules in [design-tokens/STANDARDS.md](design-tokens/STANDARDS.md) and usage in [design-tokens/README.md](design-tokens/README.md)) is the cross-repo SSOT for Graft Indigo and SomLab Warm Paper palettes, typography scales, and radii.
+   - Never hand-edit `design-tokens/generated/*` or downstream generated files; never hardcode hex colors inside `design-tokens/gen-tokens.mjs`. Any change to `tokens.json` must pass `go test ./design-tokens/...` and be synced via `gen-tokens.mjs --write` / `--check` across `graft-server`, `graft-client`, and `somlab-site`.
 
 ## 4. Verification Gates
 
@@ -52,6 +55,16 @@ CGO_ENABLED=1 go test -race -count=1 ./...
 ```
 
 On Windows without CGO/GCC installed, run `CGO_ENABLED=0 go test -count=1 ./...` locally and run `just test-race` on Linux (`ubuntu24`) before merging code changes.
+
+When changing `design-tokens/`, also verify zero cross-repo drift (see [design-tokens/STANDARDS.md](design-tokens/STANDARDS.md)):
+
+```bash
+go test ./design-tokens/...
+node design-tokens/gen-tokens.mjs --check \
+  --server ../graft-server \
+  --client ../graft-client \
+  --site ../somlab-site
+```
 
 ## 5. Release & Consumer Bump Workflow
 
