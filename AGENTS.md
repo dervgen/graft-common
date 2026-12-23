@@ -9,7 +9,7 @@
 - **Apache-2.0 Open-Source Hygiene**: Every file, comment, test fixture, and commit must be safe for public Apache-2.0 distribution. Never commit tokens, private keys, internal IPs, or proprietary test payloads.
 - **Cross-Platform Purity**: Keep core code portable across `linux`, `darwin`, and `windows` (`CGO_ENABLED=0`). Isolate OS-specific syscalls behind build-tagged `*_unix.go`, `*_linux.go`, `*_freebsd.go`, `*_windows.go`, and `*_other.go` files.
 
-## 2. Package Layout (12 Packages)
+## 2. Package Layout (13 Packages)
 
 | Package | Responsibility | Key Files / Platform Splits |
 |---|---|---|
@@ -22,6 +22,7 @@
 | `envelope` | HKDF-SHA256 + AES-256-GCM credential envelopes, X25519 E2E `SealedBox`, master key decoding/rotation helpers, and SSRF-hardened outbound HTTP client | `envelope.go`, `http.go`, `sealed.go`, `envelope_ssrf_test.go`, `sealed_test.go` |
 | `gitx` | Bounded `git` subprocess helpers disabling hooks (`core.hooksPath=/dev/null`), `IsSafeRef`/`IsSafeBranchName` validators, and process-group cleanup | `gitx.go`, `procgroup_unix.go`, `procgroup_other.go` |
 | `httpx` | Unified JSON response/error envelopes and base-path normalization (`NormalizeBasePath`, `BasePathPrefixes`) | `httpx.go` |
+| `nodelabels` | Kubernetes-style agent label validation, read-only system/hardware label synthesis, legacy flat-label migration, and label selectors (strictly rejecting security `tag:*`) | `labels.go`, `labels_test.go` |
 | `telemetry` | Secret redaction (`Redactor`), structured `slog` helpers, session/sub-agent `Attribution`, W3C TraceContext, Prometheus metrics, OTLP span export, HTTP middleware (`RouteNormalizer`), and local audit recorder/query store | `redact.go`, `logger.go`, `attribution.go`, `metrics.go`, `trace.go`, `http.go`, `audit.go`, `recorder.go`, `query.go`, `open_{unix,other}.go`, `proc_metrics_{linux,other}.go` |
 | `toolspec` | Shared MCP tool catalog (**37 core tools**), capability policy (`CapabilityPolicy`), and **48 `ErrorCode` constants** (`E_OK` + 47) | `catalog.go`, `errors.go`, `failure.go`, `catalog_contract_test.go` |
 | `workspace` | Workspace models, permission modes (`read`/`write`/`exec`), sensitive-path checks (`IsSensitivePath`), safe `os.OpenRoot`/`O_NOFOLLOW` helpers, `bwrap` masking, conflict detection, and notes/fleet/review stores | `workspace.go`, `workspace_paths.go`, `workspace_store.go`, `bwrap_mask.go`, `conflicts.go`, `fleet.go`, `fleet_manifest.go`, `notes.go`, `review_ledger.go`, `open_nofollow_{unix,windows,other}.go`, `procgroup_{unix,other}.go` |
