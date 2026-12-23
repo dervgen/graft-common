@@ -16,6 +16,13 @@ func TestClassifyOutcomeAndDenialReason(t *testing.T) {
 	}{
 		{"nil", nil, ErrCodeOK},
 		{"ws not found", workspace.ErrNotFound, ErrCodeWSNotFound},
+		{"workdir not found", workspace.ErrWorkdirNotFound, ErrCodeWorkdirNotFound},
+		{"worktree not found", workspace.ErrWorktreeNotFound, ErrCodeWorkdirNotFound},
+		{"worktree dirty", workspace.ErrWorktreeDirty, ErrCodeWorktreeDirty},
+		{"workdir busy", workspace.ErrWorkdirBusy, ErrCodeWorkdirBusy},
+		{"head immutable", workspace.ErrHeadImmutable, ErrCodeHeadImmutable},
+		{"sandbox disk low", workspace.ErrSandboxDiskLow, ErrCodeSandboxDiskLow},
+		{"storage backend unavailable", workspace.ErrStorageBackendUnavailable, ErrCodeStorageBackendUnavail},
 		{"invalid id", workspace.ErrInvalidID, ErrCodeInvalidParams},
 		{"sensitive", workspace.ErrSensitiveFile, ErrCodeSensitivePath},
 		{"git dir", workspace.ErrGitDirProtected, ErrCodeGitInternal},
@@ -38,6 +45,9 @@ func TestClassifyOutcomeAndDenialReason(t *testing.T) {
 	if got := OutcomeForErrorCode(ErrCodePathJail); got != "denied" {
 		t.Errorf("Outcome(PathJail) = %q", got)
 	}
+	if got := OutcomeForErrorCode(ErrCodeHeadImmutable); got != "denied" {
+		t.Errorf("Outcome(HeadImmutable) = %q", got)
+	}
 	if got := OutcomeForErrorCode(ErrCodeInternal); got != "tool_is_error" {
 		t.Errorf("Outcome(Internal) = %q", got)
 	}
@@ -50,6 +60,7 @@ func TestClassifyOutcomeAndDenialReason(t *testing.T) {
 		ErrCodeCategoryDenied:       "category_denied",
 		ErrCodeModeDenied:           "mode_denied",
 		ErrCodeBaselineImmutable:    "baseline_immutable",
+		ErrCodeHeadImmutable:        "head_immutable",
 		ErrCodeSessionMismatch:      "session_mismatch",
 		ErrCodeProtectedBranch:      "protected_branch",
 		ErrCodeRemoteConfigDisabled: "remote_config_disabled",
@@ -66,23 +77,23 @@ func TestClassifyOutcomeAndDenialReason(t *testing.T) {
 }
 
 func TestCatalogBuilders(t *testing.T) {
-	if got := len(Catalog(false)); got != 19 {
-		t.Fatalf("Catalog(false) len = %d, want 19", got)
+	if got := len(Catalog(false)); got != 24 {
+		t.Fatalf("Catalog(false) len = %d, want 24", got)
 	}
-	if got := len(Catalog(true)); got != 27 {
-		t.Fatalf("Catalog(true) len = %d, want 27", got)
+	if got := len(Catalog(true)); got != 32 {
+		t.Fatalf("Catalog(true) len = %d, want 32", got)
 	}
-	if got := len(CatalogWithOptions(true, true)); got != 28 {
-		t.Fatalf("CatalogWithOptions(true,true) len = %d, want 28", got)
+	if got := len(CatalogWithOptions(true, true)); got != 33 {
+		t.Fatalf("CatalogWithOptions(true,true) len = %d, want 33", got)
 	}
-	if got := len(CatalogWithAllOptions(true, true, true, true)); got != 34 {
-		t.Fatalf("CatalogWithAllOptions len = %d, want 34", got)
+	if got := len(CatalogWithAllOptions(true, true, true, true)); got != 39 {
+		t.Fatalf("CatalogWithAllOptions len = %d, want 39", got)
 	}
 	full := CatalogWithCapabilityOptions(CapabilityPolicy{
 		AllowMCPFork: true, AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true, AllowMCPFleet: true,
 	})
-	if len(full) != 37 {
-		t.Fatalf("full default catalog len = %d, want 37", len(full))
+	if len(full) != 42 {
+		t.Fatalf("full default catalog len = %d, want 42", len(full))
 	}
 	if _, ok := FindSpec(full, "run_command"); ok {
 		t.Fatal("default full catalog must not expose run_command")
@@ -90,8 +101,8 @@ func TestCatalogBuilders(t *testing.T) {
 	withLegacy := CatalogWithCapabilityOptions(CapabilityPolicy{
 		AllowMCPFork: true, AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true, AllowMCPFleet: true, AllowLegacyRunCommand: true,
 	})
-	if len(withLegacy) != 40 {
-		t.Fatalf("full catalog with legacy aliases len = %d, want 40", len(withLegacy))
+	if len(withLegacy) != 45 {
+		t.Fatalf("full catalog with legacy aliases len = %d, want 45", len(withLegacy))
 	}
 	for _, leg := range []string{"run_command", "ssh_exec", "colab_exec"} {
 		if _, ok := FindSpec(withLegacy, leg); !ok {

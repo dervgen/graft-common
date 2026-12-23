@@ -200,17 +200,35 @@ type Workspace struct {
 	// SyncGeneration increments monotonically on each handleSync push for drift detection.
 	SyncGeneration int64 `json:"sync_generation,omitempty"`
 	// SyncedAt records the UTC timestamp of the most recent handleSync push.
-	SyncedAt   time.Time      `json:"synced_at,omitzero"`
-	Root       string         `json:"-"`
-	Mode       PermissionMode `json:"mode"`
-	Kind       Kind           `json:"kind,omitempty"`
-	ParentID   string         `json:"parent_id,omitempty"`
-	Purpose    string         `json:"purpose,omitempty"`
-	Immutable  bool           `json:"immutable,omitempty"`
-	Pinned     bool           `json:"pinned,omitempty"`
-	CreatedAt  time.Time      `json:"created_at"`
-	LastUsedAt time.Time      `json:"last_used_at,omitzero"`
-	ExpiresAt  time.Time      `json:"expires_at,omitzero"`
+	SyncedAt        time.Time      `json:"synced_at,omitzero"`
+	Root            string         `json:"-"`
+	Mode            PermissionMode `json:"mode"`
+	Kind            Kind           `json:"kind,omitempty"`
+	ParentID        string         `json:"parent_id,omitempty"`
+	Purpose         string         `json:"purpose,omitempty"`
+	Immutable       bool           `json:"immutable,omitempty"`
+	Pinned          bool           `json:"pinned,omitempty"`
+	ReadOnly        bool           `json:"read_only,omitempty"`
+	ForkCeiling     PermissionMode `json:"fork_ceiling,omitempty"`
+	HeadSnapshotSHA string         `json:"head_snapshot_sha,omitempty"`
+	CreatedAt       time.Time      `json:"created_at"`
+	LastUsedAt      time.Time      `json:"last_used_at,omitzero"`
+	ExpiresAt       time.Time      `json:"expires_at,omitzero"`
+}
+
+// IsReadOnly reports whether this workspace must never be mutated directly.
+// Baselines (RFC-0026) and read-mode workspaces are always read-only.
+func (w Workspace) IsReadOnly() bool {
+	return w.ReadOnly || w.Kind.Normalized() == KindBaseline || w.Mode == ModeRead
+}
+
+// EffectiveForkCeiling returns the maximum permission mode that derived worktrees
+// or session forks created from this workspace may request.
+func (w Workspace) EffectiveForkCeiling() PermissionMode {
+	if w.ForkCeiling.Valid() {
+		return w.ForkCeiling
+	}
+	return w.Mode
 }
 
 // IsExpired reports whether the workspace TTL has elapsed at now.

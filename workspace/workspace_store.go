@@ -15,30 +15,33 @@ import (
 )
 
 type persistedWorkspace struct {
-	ID             string         `json:"id"`
-	Repo           string         `json:"repo"`
-	Branch         string         `json:"branch"`
-	BaseSHA        string         `json:"base_sha,omitempty"`
-	RepoURL        string         `json:"repo_url,omitempty"`
-	BoundKeyID     string         `json:"bound_key_id,omitempty"`
-	PRNumber       int            `json:"pr_number,omitempty"`
-	PRURL          string         `json:"pr_url,omitempty"`
-	PRHeadBranch   string         `json:"pr_head_branch,omitempty"`
-	PRBaseBranch   string         `json:"pr_base_branch,omitempty"`
-	PRState        string         `json:"pr_state,omitempty"`
-	RoDeps         []RoDepSpec    `json:"ro_deps,omitempty"`
-	SyncGeneration int64          `json:"sync_generation,omitempty"`
-	SyncedAt       time.Time      `json:"synced_at,omitzero"`
-	Root           string         `json:"root"`
-	Mode           PermissionMode `json:"mode"`
-	Kind           Kind           `json:"kind,omitempty"`
-	ParentID       string         `json:"parent_id,omitempty"`
-	Purpose        string         `json:"purpose,omitempty"`
-	Immutable      bool           `json:"immutable,omitempty"`
-	Pinned         bool           `json:"pinned,omitempty"`
-	CreatedAt      time.Time      `json:"created_at"`
-	LastUsedAt     time.Time      `json:"last_used_at,omitzero"`
-	ExpiresAt      time.Time      `json:"expires_at,omitzero"`
+	ID              string         `json:"id"`
+	Repo            string         `json:"repo"`
+	Branch          string         `json:"branch"`
+	BaseSHA         string         `json:"base_sha,omitempty"`
+	RepoURL         string         `json:"repo_url,omitempty"`
+	BoundKeyID      string         `json:"bound_key_id,omitempty"`
+	PRNumber        int            `json:"pr_number,omitempty"`
+	PRURL           string         `json:"pr_url,omitempty"`
+	PRHeadBranch    string         `json:"pr_head_branch,omitempty"`
+	PRBaseBranch    string         `json:"pr_base_branch,omitempty"`
+	PRState         string         `json:"pr_state,omitempty"`
+	RoDeps          []RoDepSpec    `json:"ro_deps,omitempty"`
+	SyncGeneration  int64          `json:"sync_generation,omitempty"`
+	SyncedAt        time.Time      `json:"synced_at,omitzero"`
+	Root            string         `json:"root"`
+	Mode            PermissionMode `json:"mode"`
+	Kind            Kind           `json:"kind,omitempty"`
+	ParentID        string         `json:"parent_id,omitempty"`
+	Purpose         string         `json:"purpose,omitempty"`
+	Immutable       bool           `json:"immutable,omitempty"`
+	Pinned          bool           `json:"pinned,omitempty"`
+	ReadOnly        bool           `json:"read_only,omitempty"`
+	ForkCeiling     PermissionMode `json:"fork_ceiling,omitempty"`
+	HeadSnapshotSHA string         `json:"head_snapshot_sha,omitempty"`
+	CreatedAt       time.Time      `json:"created_at"`
+	LastUsedAt      time.Time      `json:"last_used_at,omitzero"`
+	ExpiresAt       time.Time      `json:"expires_at,omitzero"`
 }
 
 type persistedState struct {
@@ -134,6 +137,15 @@ func NewPersistentRegistry(statePath string) (*Registry, error) {
 			continue
 		}
 		pw.Kind = pw.Kind.Normalized()
+		if pw.ForkCeiling != "" && !pw.ForkCeiling.Valid() {
+			pw.ForkCeiling = ""
+		}
+		if pw.Kind == KindBaseline {
+			pw.ReadOnly = true
+			if pw.ForkCeiling == "" {
+				pw.ForkCeiling = pw.Mode
+			}
+		}
 		pw.Purpose = SanitizePurpose(pw.Purpose)
 		r.workspaces[pw.ID] = cloneWorkspace(Workspace(pw))
 		r.wsLocks[pw.ID] = &wsLockEntry{}
@@ -213,6 +225,15 @@ func (r *Registry) prepareWorkspaceForRegister(ws *Workspace) error {
 		return fmt.Errorf("workspace: invalid kind %q", ws.Kind)
 	}
 	ws.Kind = ws.Kind.Normalized()
+	if ws.ForkCeiling != "" && !ws.ForkCeiling.Valid() {
+		return fmt.Errorf("workspace: invalid fork_ceiling %q", ws.ForkCeiling)
+	}
+	if ws.Kind == KindBaseline {
+		ws.ReadOnly = true
+		if ws.ForkCeiling == "" {
+			ws.ForkCeiling = ws.Mode
+		}
+	}
 	if ws.ParentID != "" {
 		if err := ValidateID(ws.ParentID); err != nil {
 			return fmt.Errorf("workspace: invalid parent_id: %w", err)
