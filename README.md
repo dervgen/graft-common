@@ -19,8 +19,8 @@ Zero-dependency (Go stdlib only, `go 1.27.4`) shared foundation packages for [`g
 | `httpx` | Unified JSON response/error helpers and base-path normalization |
 | `nodelabels` | Kubernetes-style agent label validation, system/hardware label synthesis, legacy flat-label migration, and label selectors |
 | `telemetry` | Secret redaction, structured logging, W3C TraceContext, Prometheus metrics, OTLP span export, HTTP middleware (`HTTPOptions.RouteNormalizer`), and local audit recorder/query store |
-| `toolspec` | Shared MCP tool catalog (37 core tools), `CapabilityPolicy`, and `ErrorCode` constants (48 codes) |
-| `workspace` | Workspace models, permission modes, sensitive-path checks, safe `os.OpenRoot`/`O_NOFOLLOW` helpers, `bwrap` masks, notes/fleet/review stores, and conflict detection |
+| `toolspec` | Shared MCP tool catalog (42 core tools), `CapabilityPolicy`, and `ErrorCode` constants (54 codes) |
+| `workspace` | Workspace & Workdir/Worktree models, permission modes, sensitive-path checks, safe `os.OpenRoot`/`O_NOFOLLOW` helpers, `bwrap` masks, notes/fleet/review stores, and conflict detection |
 
 ## Verification
 

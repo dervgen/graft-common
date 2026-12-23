@@ -44,13 +44,23 @@ func destructiveToolAnnotations(title string) ToolAnnotations {
 	}
 }
 
-// DefaultCatalog returns the 19 orthogonal core MCP tools (replacing generic run_command with semantic dev actions):
-// list_workspaces, fork_workspace, workspace_context, list_files, read_file, search_text, inspect_file, git_inspect, edit_file, workspace_notes,
+// DefaultCatalog returns the 24 orthogonal core MCP tools (replacing generic run_command with semantic dev actions
+// and adding RFC-0026 workdir/worktree lifecycle management):
+// list_workspaces, fork_workspace, create_workdir, add_worktree, remove_worktree, delete_workdir, prune_workdirs,
+// workspace_context, list_files, read_file, search_text, inspect_file, git_inspect, edit_file, workspace_notes,
 // run_tests, run_check, format_code, build_project, run_recipe, manage_deps, run_custom, task_status, task_cancel.
 func DefaultCatalog() []ToolSpec {
 	wsProp := map[string]any{
 		"type":        "string",
 		"description": "Opaque workspace / worktree identifier (e.g. wt_pr98).",
+	}
+	workdirIDProp := map[string]any{
+		"type":        "string",
+		"description": "Optional RFC-0026 workdir identifier (wd_<12hex>) when targeting a worktree inside a multi-repo workdir.",
+	}
+	repoAliasProp := map[string]any{
+		"type":        "string",
+		"description": "Optional repository mount alias inside workdir_id (e.g. 'graft-common').",
 	}
 	roDepsProp := map[string]any{
 		"type":        "array",
@@ -80,8 +90,10 @@ func DefaultCatalog() []ToolSpec {
 			RequiredMode: workspace.ModeRead,
 			Annotations:  readOnlyAnn("List Workspaces"),
 			InputSchema: map[string]any{
-				"type":       "object",
-				"properties": map[string]any{},
+				"type": "object",
+				"properties": map[string]any{
+					"include_workdirs": map[string]any{"type": "boolean", "description": "When true, include active session workdirs and their attached worktrees in the response."},
+				},
 			},
 		},
 		{
@@ -108,6 +120,116 @@ func DefaultCatalog() []ToolSpec {
 					"force_new":           map[string]any{"type": "boolean", "description": "Force creating a new session workspace even if the active MCP session already bound one."},
 				},
 				"required": []string{"purpose"},
+			},
+		},
+		{
+			Name:         "create_workdir",
+			Description:  "Create an isolated multi-repo session workdir inside the sandbox with optional read-only sibling mounts and initial writable worktrees.",
+			RequiredMode: workspace.ModeWrite,
+			Annotations: ToolAnnotations{
+				Title:           "Create Workdir",
+				ReadOnlyHint:    boolPtr(false),
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  boolPtr(false),
+				OpenWorldHint:   boolPtr(false),
+			},
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"purpose":   map[string]any{"type": "string", "description": "Concise task label for this workdir (e.g. 'plan0028-multi-repo')."},
+					"mode":      map[string]any{"type": "string", "enum": []string{"read", "write", "exec"}, "description": "Requested workdir permission mode ceiling (cannot exceed source/token ceiling)."},
+					"ttl":       map[string]any{"type": "string", "description": "Optional workdir TTL duration (e.g. '12h', '24h')."},
+					"ro_mounts": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional read-only companion baselines ('<workspace_id>' or '<workspace_id>:<alias>') mounted under /workspace/<alias>."},
+					"worktrees": map[string]any{
+						"type":        "array",
+						"description": "Optional initial writable worktrees to materialize inside the new workdir.",
+						"items": map[string]any{
+							"type": "object",
+							"properties": map[string]any{
+								"source_workspace_id": map[string]any{"type": "string", "description": "Baseline workspace_id to derive the worktree from."},
+								"repo":                map[string]any{"type": "string", "description": "Repository name or owner/repo slug when source_workspace_id is omitted."},
+								"ref":                 map[string]any{"type": "string", "description": "Optional git branch, tag, or commit ref."},
+								"alias":               map[string]any{"type": "string", "description": "Optional mount alias under /workspace/<alias>."},
+								"branch":              map[string]any{"type": "string", "description": "Optional feature branch name for the new worktree."},
+								"storage_backend":     map[string]any{"type": "string", "enum": []string{"auto", "git_worktree", "reflink_shared", "bwrap_overlay", "shared_clone"}, "description": "Optional storage isolation backend (default 'auto')."},
+								"fetch":               map[string]any{"type": "boolean", "description": "When true, fetch upstream commits before creating the worktree."},
+							},
+						},
+					},
+					"force_new": map[string]any{"type": "boolean", "description": "Force creating a new workdir even if the session already bound one."},
+				},
+				"required": []string{"purpose"},
+			},
+		},
+		{
+			Name:         "add_worktree",
+			Description:  "Add a writable repository worktree inside an existing workdir (automatically upgrading any read-only mount with the same alias).",
+			RequiredMode: workspace.ModeWrite,
+			Annotations: ToolAnnotations{
+				Title:           "Add Worktree",
+				ReadOnlyHint:    boolPtr(false),
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  boolPtr(false),
+				OpenWorldHint:   boolPtr(false),
+			},
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workdir_id":          map[string]any{"type": "string", "description": "Target workdir identifier (wd_<12hex>)."},
+					"source_workspace_id": map[string]any{"type": "string", "description": "Baseline workspace_id to derive the worktree from."},
+					"repo":                map[string]any{"type": "string", "description": "Repository name or owner/repo slug when source_workspace_id is omitted."},
+					"ref":                 map[string]any{"type": "string", "description": "Optional git branch, tag, or commit ref."},
+					"alias":               map[string]any{"type": "string", "description": "Optional mount alias under /workspace/<alias>."},
+					"branch":              map[string]any{"type": "string", "description": "Optional feature branch name for the new worktree."},
+					"storage_backend":     map[string]any{"type": "string", "enum": []string{"auto", "git_worktree", "reflink_shared", "bwrap_overlay", "shared_clone"}, "description": "Optional storage isolation backend (default 'auto')."},
+					"fetch":               map[string]any{"type": "boolean", "description": "When true, fetch upstream commits before creating the worktree."},
+				},
+				"required": []string{"workdir_id"},
+			},
+		},
+		{
+			Name:         "remove_worktree",
+			Description:  "Safely remove a single writable worktree from a workdir (refuses dirty or busy worktrees unless force=true).",
+			RequiredMode: workspace.ModeWrite,
+			Annotations:  destructiveAnn("Remove Worktree"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workdir_id":    map[string]any{"type": "string", "description": "Target workdir identifier (wd_<12hex>)."},
+					"repo":          map[string]any{"type": "string", "description": "Mount alias or worktree_id (wt_<12hex>) to remove."},
+					"force":         map[string]any{"type": "boolean", "description": "Force removal even if the worktree has uncommitted changes."},
+					"delete_branch": map[string]any{"type": "boolean", "description": "When true, also delete the local feature branch associated with the worktree."},
+				},
+				"required": []string{"workdir_id", "repo"},
+			},
+		},
+		{
+			Name:         "delete_workdir",
+			Description:  "Delete an entire workdir and all of its attached worktrees inside the sandbox (refuses dirty or busy worktrees unless force=true).",
+			RequiredMode: workspace.ModeWrite,
+			Annotations:  destructiveAnn("Delete Workdir"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workdir_id":      map[string]any{"type": "string", "description": "Target workdir identifier (wd_<12hex>) to delete."},
+					"force":           map[string]any{"type": "boolean", "description": "Force deletion even if any worktree has uncommitted changes."},
+					"delete_branches": map[string]any{"type": "boolean", "description": "When true, also delete local feature branches for removed worktrees."},
+				},
+				"required": []string{"workdir_id"},
+			},
+		},
+		{
+			Name:         "prune_workdirs",
+			Description:  "Reclaim expired, merged, or orphaned workdirs and worktree directories inside the sandbox.",
+			RequiredMode: workspace.ModeWrite,
+			Annotations:  destructiveAnn("Prune Workdirs"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"expired_only": map[string]any{"type": "boolean", "description": "When true, only prune workdirs whose TTL has elapsed (default true)."},
+					"merged_only":  map[string]any{"type": "boolean", "description": "When true, also prune clean workdirs whose linked PRs are merged."},
+					"dry_run":      map[string]any{"type": "boolean", "description": "When true, report candidates and reclaimable bytes without deleting anything."},
+				},
 			},
 		},
 		{
@@ -315,6 +437,8 @@ func DefaultCatalog() []ToolSpec {
 					"lint_hints":       map[string]any{"type": "boolean", "description": "Attach fast read-only Go/JSON lint_hints after editing (default true)."},
 					"include_diff":     map[string]any{"type": "boolean", "description": "Include bounded unified auto_diff in the response (default true; pass false when creating large files to save context tokens)."},
 					"verify":           map[string]any{"type": "boolean", "description": "When true in exec workspaces, also run fast read-only sandboxed linter checks (e.g. ruff for Python)."},
+					"workdir_id":       workdirIDProp,
+					"repo":             repoAliasProp,
 					"switch_workspace": map[string]any{"type": "boolean", "description": "Explicitly allow switching away from the session's bound workspace."},
 				},
 				"required": []string{"workspace_id"},
@@ -336,6 +460,8 @@ func DefaultCatalog() []ToolSpec {
 					"verbose":          map[string]any{"type": "boolean", "description": "Enable verbose test output when supported."},
 					"fail_fast":        map[string]any{"type": "boolean", "description": "Stop after first failure when supported."},
 					"ro_deps":          roDepsProp,
+					"workdir_id":       workdirIDProp,
+					"repo":             repoAliasProp,
 					"wait_seconds":     waitProp,
 					"timeout_seconds":  timeoutProp,
 					"switch_workspace": switchProp,
@@ -356,6 +482,8 @@ func DefaultCatalog() []ToolSpec {
 					"tool":             map[string]any{"type": "string", "description": "Optional specific allowlisted check binary (e.g. 'golangci-lint', 'ruff', 'mypy', 'eslint', 'tsc', 'clang-tidy', 'staticcheck', 'govulncheck')."},
 					"targets":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional target paths or packages."},
 					"ro_deps":          roDepsProp,
+					"workdir_id":       workdirIDProp,
+					"repo":             repoAliasProp,
 					"wait_seconds":     waitProp,
 					"timeout_seconds":  timeoutProp,
 					"switch_workspace": switchProp,
@@ -375,6 +503,8 @@ func DefaultCatalog() []ToolSpec {
 					"paths":            map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional workspace-relative files or directories to format (default '.')."},
 					"tool":             map[string]any{"type": "string", "enum": []string{"auto", "gofmt", "ruff", "black", "prettier", "biome", "rustfmt", "clang-format", "ktlint", "dotnet"}, "description": "Formatter binary (default 'auto')."},
 					"check_only":       map[string]any{"type": "boolean", "description": "When true, check formatting without writing changes."},
+					"workdir_id":       workdirIDProp,
+					"repo":             repoAliasProp,
 					"wait_seconds":     waitProp,
 					"timeout_seconds":  timeoutProp,
 					"switch_workspace": switchProp,
@@ -395,6 +525,8 @@ func DefaultCatalog() []ToolSpec {
 					"targets":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional build targets or packages (e.g. [\"//...\"] or [\"./cmd/app\"])."},
 					"profile":          map[string]any{"type": "string", "enum": []string{"debug", "release"}, "description": "Optional build profile (debug or release)."},
 					"ro_deps":          roDepsProp,
+					"workdir_id":       workdirIDProp,
+					"repo":             repoAliasProp,
 					"wait_seconds":     waitProp,
 					"timeout_seconds":  timeoutProp,
 					"switch_workspace": switchProp,
@@ -415,6 +547,8 @@ func DefaultCatalog() []ToolSpec {
 					"recipe":           map[string]any{"type": "string", "description": "Exact recipe, Make target, or package.json script name declared in the workspace."},
 					"args":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional arguments passed to the recipe."},
 					"ro_deps":          roDepsProp,
+					"workdir_id":       workdirIDProp,
+					"repo":             repoAliasProp,
 					"wait_seconds":     waitProp,
 					"timeout_seconds":  timeoutProp,
 					"switch_workspace": switchProp,
@@ -440,6 +574,8 @@ func DefaultCatalog() []ToolSpec {
 					"action":           map[string]any{"type": "string", "enum": []string{"check", "list_outdated", "verify", "sync_locked"}, "description": "Dependency action: check, list_outdated, verify, or sync_locked."},
 					"ecosystem":        map[string]any{"type": "string", "enum": []string{"auto", "go", "npm", "pnpm", "yarn", "bun", "python", "uv", "cargo", "dotnet", "bazel"}, "description": "Dependency ecosystem (default 'auto')."},
 					"offline":          map[string]any{"type": "boolean", "description": "Stay strictly offline using cached/vendored dependencies (default true)."},
+					"workdir_id":       workdirIDProp,
+					"repo":             repoAliasProp,
 					"wait_seconds":     waitProp,
 					"timeout_seconds":  timeoutProp,
 					"switch_workspace": switchProp,
@@ -459,6 +595,8 @@ func DefaultCatalog() []ToolSpec {
 					"name":             map[string]any{"type": "string", "description": "Registered alias matching custom_commands[].name in agent.json (listed by workspace_context)."},
 					"args":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional arguments passed to the registered command."},
 					"ro_deps":          roDepsProp,
+					"workdir_id":       workdirIDProp,
+					"repo":             repoAliasProp,
 					"wait_seconds":     waitProp,
 					"timeout_seconds":  timeoutProp,
 					"switch_workspace": switchProp,
@@ -1061,6 +1199,8 @@ func GitHubWriteCatalog() []ToolSpec {
 					"repo_url":         map[string]any{"type": "string", "description": "Optional GitHub repository URL override when workspace was pushed via Zero-SSH CLI."},
 					"key_id":           map[string]any{"type": "string", "description": "Optional host keyring PAT identifier."},
 					"preflight_only":   map[string]any{"type": "boolean", "description": "When true, run read-only preflight checks (tree fingerprint, unread governance docs, partial reads, blind citations) and return without committing or pushing."},
+					"workdir_id":       map[string]any{"type": "string", "description": "Optional RFC-0026 workdir identifier (wd_<12hex>) when submitting from a multi-repo workdir."},
+					"repo":             map[string]any{"type": "string", "description": "Optional repository mount alias inside workdir_id."},
 					"switch_workspace": map[string]any{"type": "boolean", "description": "Explicitly allow switching away from the session's bound workspace."},
 				},
 				"required": []string{"workspace_id", "title"},
@@ -1088,6 +1228,9 @@ func GitHubWriteCatalog() []ToolSpec {
 					"commit_title":     map[string]any{"type": "string", "description": "Optional merge commit title."},
 					"commit_message":   map[string]any{"type": "string", "description": "Optional merge commit message."},
 					"delete_branch":    map[string]any{"type": "boolean", "description": "Delete non-protected feature head branch after merge when true."},
+					"cleanup_worktree": map[string]any{"type": "boolean", "description": "When true, remove the associated worktree after a successful merge."},
+					"workdir_id":       map[string]any{"type": "string", "description": "Optional RFC-0026 workdir identifier (wd_<12hex>) when merging from a multi-repo workdir."},
+					"repo":             map[string]any{"type": "string", "description": "Optional repository mount alias inside workdir_id."},
 					"repo_url":         map[string]any{"type": "string", "description": "Optional GitHub repository URL override."},
 					"key_id":           map[string]any{"type": "string", "description": "Optional host keyring PAT identifier."},
 					"switch_workspace": map[string]any{"type": "boolean", "description": "Explicitly allow switching away from the session's bound workspace."},

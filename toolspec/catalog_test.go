@@ -8,8 +8,8 @@ import (
 
 func TestDefaultCatalogAndAnnotations(t *testing.T) {
 	all := DefaultCatalog()
-	if len(all) != 19 {
-		t.Fatalf("expected 19 orthogonal tools, got %d", len(all))
+	if len(all) != 24 {
+		t.Fatalf("expected 24 orthogonal tools, got %d", len(all))
 	}
 
 	readOnly := FilterByMode(all, workspace.ModeRead)
@@ -35,20 +35,21 @@ func TestDefaultCatalogAndAnnotations(t *testing.T) {
 	}
 
 	writeTools := FilterByMode(all, workspace.ModeWrite)
-	if len(writeTools) != 10 {
-		t.Fatalf("expected 10 tools in write mode, got %d", len(writeTools))
+	if len(writeTools) != 15 {
+		t.Fatalf("expected 15 tools in write mode, got %d", len(writeTools))
 	}
 
 	execTools := FilterByMode(all, workspace.ModeExec)
-	if len(execTools) != 19 {
-		t.Fatalf("expected 19 tools in exec mode, got %d", len(execTools))
+	if len(execTools) != 24 {
+		t.Fatalf("expected 24 tools in exec mode, got %d", len(execTools))
 	}
 
 	if _, ok := FindSpec(all, "run_command"); ok {
 		t.Fatalf("deprecated run_command must not appear in DefaultCatalog()")
 	}
 	for _, name := range []string{
-		"workspace_context", "fork_workspace", "inspect_file",
+		"workspace_context", "fork_workspace", "create_workdir", "add_worktree",
+		"remove_worktree", "delete_workdir", "prune_workdirs", "inspect_file",
 		"run_tests", "run_check", "format_code", "build_project",
 		"run_recipe", "manage_deps", "run_custom", "task_status", "task_cancel",
 	} {
@@ -67,7 +68,7 @@ func TestDefaultCatalogAndAnnotations(t *testing.T) {
 		t.Fatalf("task_status RequiredMode = %q, want exec", ts.RequiredMode)
 	}
 
-	for _, name := range []string{"edit_file", "run_recipe", "manage_deps", "run_custom", "task_cancel"} {
+	for _, name := range []string{"edit_file", "remove_worktree", "delete_workdir", "prune_workdirs", "run_recipe", "manage_deps", "run_custom", "task_cancel"} {
 		spec, ok := FindSpec(all, name)
 		if !ok {
 			t.Fatalf("missing tool %q", name)
