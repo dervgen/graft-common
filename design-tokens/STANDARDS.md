@@ -92,7 +92,7 @@
 | 层级 | 适用表面 | 形态与底板策略 | 设计取舍（Trade-off） | 目标资产（Canonical） |
 |---|---|---|---|---|
 | **Tier 1：站内品牌标 & 标签页 Favicon** | 官网页头/页脚/登录卡、Console 侧边栏/登录页、Desktop 侧边栏、浏览器标签页 `favicon` | **透明底、无圆角矩形底板**（仅保留核心图形；`graft` 为蓝→青→翠六边形环+翠绿节点+四棱面菱形） | 站内容器与标签页本身已有背景和边框，再套圆角方块会造成“框中套框”的视觉噪音；核心渐变在浅/深双色表面上均具足够对比度。 | `graft-mark-transparent.svg`、`favicon.svg`、`favicon.ico`（16/32/48 透明 PNG-ICO）；`somlab`：`somlab-mark.svg`、`favicon.svg` |
-| **Tier 2：连接器 / OAuth / 外部卡片缩略图** | **Gemini Connected Apps**、MCP `serverInfo.icons`、OAuth `logo_uri`、Schema.org `SoftwareApplication.image`、外部连接器列表 | **透明四角 + 圆角矩形底板**，浅/深双主题成对提供（Light `#ffffff` 底 + `#cbd5e1` 描边；Dark `#0f172a` 底 + `#334155` 描边）；**PNG 优先、SVG 为辅** | 第三方宿主背景色不可控且常做小尺寸裁切，圆角底板能保证边界稳定与辨识度；许多外部代理/宿主会过滤 SVG 或受 `CSP: sandbox` 影响，因此以 512×512 PNG 作为主入口。**禁止**使用不透明纯白直角方块（如遗留 `gemini-connector-light-512.png`）。 | `graft-icon-light.png`（512）、`graft-icon.png`（512）、`graft-icon-light.svg`、待补齐 `graft-icon.svg`（深色圆角 SVG；**禁止**在 `serverInfo.icons` 中用透明 `/favicon.svg` 顶替） |
+| **Tier 2：连接器 / OAuth / 外部卡片缩略图** | **Gemini Connected Apps**、MCP `serverInfo.icons`、OAuth `logo_uri`、Schema.org `SoftwareApplication.image`、外部连接器列表 | **透明四角 + 圆角矩形底板**，浅/深双主题成对提供（Light `#ffffff` 底 + `#cbd5e1` 描边；Dark `#0f172a` 底 + `#334155` 描边）；**PNG 优先、SVG 为辅** | 第三方宿主背景色不可控且常做小尺寸裁切，圆角底板能保证边界稳定与辨识度；许多外部代理/宿主会过滤 SVG 或受 `CSP: sandbox` 影响，因此以 512×512 PNG 作为主入口。**禁止**使用不透明纯白直角方块（已移除遗留 `gemini-connector-light-512.png`）。 | `graft-icon-light.png`（512）、`graft-icon.png`（512）、`graft-icon-light.svg`、`graft-icon.svg`（深色圆角 SVG；**禁止**在 `serverInfo.icons` 中用透明 `/favicon.svg` 顶替） |
 | **Tier 3：OS / 平台级应用图标** | iOS `apple-touch-icon`、PWA `manifest.webmanifest`、Desktop 应用图标、Chrome 扩展图标、系统托盘 | - `apple-touch-icon`：**不透明全出血方底**（`#0f172a`）<br>- PWA / 桌面 / 扩展：**深色圆角矩形底板**<br>- 托盘：遵循 OS 模板图标（透明单色/双色） | iOS 会自动裁切 squircle，透明角会被强制填黑，故必须铺满不透明方底；桌面/扩展/启动器需要实体轮廓对抗任意壁纸。 | `apple-touch-icon.png`（180）、`icon-192.png`、`icon-512.png`、`desktop/assets/icon.*`、`icons/icon-{16,48,128}.png`、`tray-*` |
 
 **跨仓工程约束（与第三方抓取兼容）**：
@@ -100,7 +100,7 @@
 1. **Google Favicon 爬虫兼容**：官方不将 SVG 列为搜索/Favicon 爬虫首选格式，公开站点须同时声明方形 PNG `<link rel="icon" type="image/png" sizes="48x48" ...>`（或 96/192 等 48 的整数倍）及 `favicon.ico`；部署静态资源时不得输出 `Last-Modified: Thu, 01 Jan 1970 00:00:00 GMT`，以免干扰爬虫与代理缓存校验。
 2. **MCP `serverInfo.icons` 兼容性**：`image/png` 必须排在 `image/svg+xml` 之前；若宿主严格匹配 `theme` 或跳过 SVG，成对 PNG（`graft-icon-light.png` / `graft-icon.png`）仍能稳定兜底。
 3. **功能性图标徽章边界**：卡片内小图标容器（如 `.feature-card__icon`、`.domain-card__icon` 的浅色底块）属于 UI 语义徽章，独立于品牌图标分层，不纳入 Tier 1/2/3 的强制底板规则。
-4. **单源同步**：后续改造应保证 `somlab-site`、`graft-server`、`graft-client` 共享的 `graft-icon*.png` / `graft-icon*.svg` / `graft-mark-transparent.svg` / `favicon.*` 字节级一致（消除当前 `graft-icon.png` 哈希漂移），并清理遗留直角白底 `gemini-connector-light-512.png`。
+4. **单源同步**：`somlab-site`、`graft-server`、`graft-client` 共享的 `graft-icon*.png` / `graft-icon*.svg` / `graft-mark-transparent.svg` / `favicon.*` / `apple-touch-icon.png` 须保持字节级一致，并已移除遗留直角白底 `gemini-connector-light-512.png`。
 
 ## 10. `UI-08` 自动化验证门禁
 
