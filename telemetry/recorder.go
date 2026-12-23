@@ -106,6 +106,7 @@ type sessionRuntime struct {
 	clientVersion string
 	protoVersion  string
 	subject       string
+	defaultAttr   Attribution
 	prevTool      string
 	prevArgsSHA   string
 	lastErrIxID   string
@@ -321,6 +322,7 @@ func (r *Recorder) RecordSessionStart(ctx context.Context, evt SessionEvent) {
 		clientVersion: evt.ClientVersion,
 		protoVersion:  evt.ProtocolVersion,
 		subject:       evt.PrincipalSubject,
+		defaultAttr:   attr,
 	}
 	r.pruneSessionsLocked(now)
 	r.mu.Unlock()
@@ -357,6 +359,12 @@ func (r *Recorder) RecordSessionEnd(ctx context.Context, sessionID, closeReason 
 		evt.ClientName = st.clientName
 		evt.ClientVersion = st.clientVersion
 		evt.ProtocolVersion = st.protoVersion
+		attr := attributionFromSourceOrCtx(ctx, st.defaultAttr)
+		evt.ClientSessionID = attr.ClientSessionID
+		evt.ParentSessionID = attr.ParentSessionID
+		evt.SubAgentID = attr.SubAgentID
+		evt.SubAgentRole = attr.SubAgentRole
+		evt.AttributionSource = string(attr.Source)
 		evt.DurationMS = now.Sub(st.startedAt).Milliseconds()
 		evt.TotalTurns = st.totalTurns
 		evt.ToolErrorsTotal = st.toolErrors

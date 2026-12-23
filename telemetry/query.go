@@ -200,8 +200,8 @@ func (r *Recorder) ListSessions(filter SessionFilter) (SessionListResult, error)
 		if filter.WorkspaceID != "" && !containsString(s.Workspaces, filter.WorkspaceID) {
 			continue
 		}
+		col := ds.sessions[sessionCollectorKey(s.SessionID, s.ClientSessionID)]
 		if filter.Repo != "" {
-			col := ds.sessions[s.SessionID]
 			if col == nil {
 				continue
 			}
@@ -210,22 +210,22 @@ func (r *Recorder) ListSessions(filter SessionFilter) (SessionListResult, error)
 			}
 		}
 		if filter.ClientSessionID != "" {
-			if col := ds.sessions[s.SessionID]; col == nil || !hasSetKey(col.clientSessionIDs, filter.ClientSessionID) {
+			if col == nil || !hasSetKey(col.clientSessionIDs, filter.ClientSessionID) {
 				continue
 			}
 		}
 		if filter.ParentSessionID != "" {
-			if col := ds.sessions[s.SessionID]; col == nil || !hasSetKey(col.parentSessionIDs, filter.ParentSessionID) {
+			if col == nil || !hasSetKey(col.parentSessionIDs, filter.ParentSessionID) {
 				continue
 			}
 		}
 		if filter.SubAgentID != "" {
-			if col := ds.sessions[s.SessionID]; col == nil || !hasSetKey(col.subAgentIDs, filter.SubAgentID) {
+			if col == nil || !hasSetKey(col.subAgentIDs, filter.SubAgentID) {
 				continue
 			}
 		}
 		if filter.SubAgentRole != "" {
-			if col := ds.sessions[s.SessionID]; col == nil || !hasSetKey(col.subAgentRoles, strings.ToLower(strings.TrimSpace(filter.SubAgentRole))) {
+			if col == nil || !hasSetKey(col.subAgentRoles, strings.ToLower(strings.TrimSpace(filter.SubAgentRole))) {
 				continue
 			}
 		}
@@ -238,7 +238,10 @@ func (r *Recorder) ListSessions(filter SessionFilter) (SessionListResult, error)
 		if !filtered[i].LastActive.Equal(filtered[j].LastActive) {
 			return filtered[i].LastActive.After(filtered[j].LastActive)
 		}
-		return filtered[i].SessionID < filtered[j].SessionID
+		if filtered[i].SessionID != filtered[j].SessionID {
+			return filtered[i].SessionID < filtered[j].SessionID
+		}
+		return filtered[i].ClientSessionID < filtered[j].ClientSessionID
 	})
 
 	limit := filter.Limit
@@ -602,7 +605,7 @@ func (r *Recorder) ExportEvalFiltered(since time.Duration, sessionFilter, wsFilt
 
 	summaries := make(map[string]SessionSummary)
 	for _, s := range buildSessionSummaries(ds) {
-		summaries[s.SessionID] = s
+		summaries[sessionCollectorKey(s.SessionID, s.ClientSessionID)] = s
 	}
 	var sessionIDs []string
 	for id := range ds.sessions {
@@ -645,15 +648,15 @@ func (r *Recorder) ExportEvalFiltered(since time.Duration, sessionFilter, wsFilt
 
 		var relOutcomes []WorkspaceOutcomeEvent
 		for _, o := range ds.outcomes {
-			if containsString(o.SessionIDs, sid) || containsString(sum.Workspaces, o.WorkspaceID) {
+			if (col.sessionID != "" && containsString(o.SessionIDs, col.sessionID)) || containsString(sum.Workspaces, o.WorkspaceID) {
 				relOutcomes = append(relOutcomes, o)
 			}
 		}
 		var relFeedback []FeedbackEvent
 		for _, fb := range ds.feedback {
-			if (fb.TargetType == "session" && fb.TargetID == sid) ||
+			if (fb.TargetType == "session" && col.sessionID != "" && fb.TargetID == col.sessionID) ||
 				(fb.TargetType == "workspace" && containsString(sum.Workspaces, fb.TargetID)) ||
-				(fb.TargetType == "interaction" && sessionOwnsInteraction(ds, sid, fb.TargetID)) {
+				(fb.TargetType == "interaction" && col.sessionID != "" && sessionOwnsInteraction(ds, col.sessionID, fb.TargetID)) {
 				relFeedback = append(relFeedback, fb)
 			}
 		}
@@ -675,7 +678,7 @@ func (r *Recorder) ExportEvalFiltered(since time.Duration, sessionFilter, wsFilt
 		traj := EvalTrajectory{
 			StartedAt:           col.startedAt,
 			LastActive:          col.lastActive,
-			SessionID:           sid,
+			SessionID:           col.sessionID,
 			ClientSessionID:     col.clientSessionID,
 			ParentSessionID:     col.parentSessionID,
 			SubAgentID:          col.subAgentID,
@@ -784,8 +787,11 @@ func (r *Recorder) loadDataset(cutoff time.Time) (*parsedDataset, error) {
 			if json.Unmarshal(raw, &me) != nil {
 				return
 			}
-			if me.SessionID != "" {
-				col := ensureSessionCollector(ds, me.SessionID, me.TS)
+			if colKey := sessionCollectorKey(me.SessionID, me.ClientSessionID); colKey != "" {
+				col := ensureSessionCollector(ds, colKey, me.TS)
+				if me.SessionID == "" {
+					col.sessionID = ""
+				}
 				recordCollectorAttribution(col, me.ClientSessionID, me.ParentSessionID, me.SubAgentID, me.SubAgentRole, me.AttributionSource)
 				col.events = append(col.events, append(json.RawMessage(nil), raw...))
 			}
@@ -798,8 +804,11 @@ func (r *Recorder) loadDataset(cutoff time.Time) (*parsedDataset, error) {
 				return
 			}
 			ds.turns[turn.InteractionID] = turn
-			if turn.SessionID != "" {
-				col := ensureSessionCollector(ds, turn.SessionID, turn.TS)
+			if colKey := sessionCollectorKey(turn.SessionID, turn.ClientSessionID); colKey != "" {
+				col := ensureSessionCollector(ds, colKey, turn.TS)
+				if turn.SessionID == "" {
+					col.sessionID = ""
+				}
 				if turn.ClientName != "" && col.clientName == "" {
 					col.clientName = turn.ClientName
 				}
@@ -1073,7 +1082,7 @@ func buildSessionSummaries(ds *parsedDataset) []SessionSummary {
 
 		var outcomes []string
 		for _, o := range ds.outcomes {
-			if containsString(o.SessionIDs, col.sessionID) || overlapsStrings(wsSlice, o.WorkspaceID) {
+			if (col.sessionID != "" && containsString(o.SessionIDs, col.sessionID)) || overlapsStrings(wsSlice, o.WorkspaceID) {
 				outcomes = append(outcomes, o.OutcomeAction)
 			}
 		}
@@ -1082,7 +1091,7 @@ func buildSessionSummaries(ds *parsedDataset) []SessionSummary {
 		var latestFBTime time.Time
 		var tags []string
 		for _, fb := range ds.feedback {
-			if fb.TargetType == "session" && fb.TargetID == col.sessionID {
+			if fb.TargetType == "session" && col.sessionID != "" && fb.TargetID == col.sessionID {
 				if latestFBTime.IsZero() || fb.TS.After(latestFBTime) {
 					latestFBTime = fb.TS
 					latestRating = fb.Rating
@@ -1367,6 +1376,16 @@ func percentileInt64(sorted []int64, pct int) int64 {
 		idx = len(sorted) - 1
 	}
 	return sorted[idx]
+}
+
+func sessionCollectorKey(sessionID, clientSessionID string) string {
+	if sessionID != "" {
+		return sessionID
+	}
+	if clientSessionID != "" {
+		return "cs:" + clientSessionID
+	}
+	return ""
 }
 
 func hasSetKey(m map[string]struct{}, k string) bool {

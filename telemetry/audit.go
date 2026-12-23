@@ -12,9 +12,12 @@ import (
 
 // AuditFilter narrows telemetry audit analysis to a lookback window, repo, or session.
 type AuditFilter struct {
-	Since     time.Duration
-	Repo      string
-	SessionID string
+	Since           time.Duration
+	Repo            string
+	SessionID       string
+	ClientSessionID string
+	SubAgentID      string
+	SubAgentRole    string
 }
 
 // PooledSessionGroup captures multiple MCP connections sharing the same principal,
@@ -106,6 +109,15 @@ func computeAudit(ds *parsedDataset, cutoff, now time.Time, filter AuditFilter) 
 			continue
 		}
 		if filter.SessionID != "" && turn.SessionID != filter.SessionID {
+			continue
+		}
+		if filter.ClientSessionID != "" && turn.ClientSessionID != filter.ClientSessionID {
+			continue
+		}
+		if filter.SubAgentID != "" && turn.SubAgentID != filter.SubAgentID {
+			continue
+		}
+		if filter.SubAgentRole != "" && !strings.EqualFold(turn.SubAgentRole, strings.TrimSpace(filter.SubAgentRole)) {
 			continue
 		}
 		if turn.SessionID != "" {
