@@ -37,7 +37,7 @@
 | 未定义类名 | `className="foo"` 但样式表中不存在 `.foo`（含三元/模板字面量） | 仅引用已定义类；桌面端由 `desktop/test/css-classes.test.mjs` 强制校验 |
 | 字号 / 圆角 | 分数像素字号（`10.5px`/`11.5px`/`12.5px`/`13.5px`）或零散圆角（如 `99px`、无依据 `6px`/`7px`） | 使用 `--tk-text-*` / `--text-*` 与 `--tk-radius-*` / `--radius-*` 阶梯（药丸一律 `--radius-full`） |
 | 阴影覆写 | 在业务页面手写 `box-shadow` 像素组合覆盖卡片/按钮 | 复用组件默认海拔或令牌阴影变量 |
-| 品牌图标例外 | 仅改单处 SVG 或仅改 PNG 造成图标与主题脱节 | 仅品牌图标（`graft-icon-*.svg` / `graft-mark-*.svg` / PNG / ICO）豁免色值规则，且须与品牌规范成组更新 |
+| 品牌图标例外 | 仅改单处 SVG 或仅改 PNG 造成图标与主题脱节 | 仅品牌图标（`graft-icon*.svg` / `graft-mark-*.svg` / `somlab-mark.svg` / PNG / ICO）豁免色值规则，须遵循下文“图标表面分层契约”并成组更新 |
 
 > `graft-client/desktop` 允许保留用户可选的命名调色板（`[data-palette="teal"]` 等），但默认调色板必须为 `"indigo"` 且基础色值必须消费 `tokens.generated.css`。
 
@@ -85,7 +85,24 @@
 3. **双色与辅助模式**：必须支持 `color-scheme: light dark`、清晰 `:focus-visible`（`2px` 轮廓）、`prefers-reduced-motion: reduce` 与 `forced-colors: active`。
 4. **首帧稳定性**：首屏页头品牌 Logo `<img>` 须标注 `decoding="sync" fetchpriority="high"`，防止异步解码导致首帧空白框。
 
-## 9. `UI-08` 自动化验证门禁
+## 9. 品牌图标分层契约与设计取舍（Icon Surface Contract）
+
+不同展示表面对底色、裁切与协议的支持差异很大，因此**禁止用同一套“带圆角底板”或“纯透明”图标通吃所有场景**。四仓统一按以下三层契约维护品牌图标资产：
+
+| 层级 | 适用表面 | 形态与底板策略 | 设计取舍（Trade-off） | 目标资产（Canonical） |
+|---|---|---|---|---|
+| **Tier 1：站内品牌标 & 标签页 Favicon** | 官网页头/页脚/登录卡、Console 侧边栏/登录页、Desktop 侧边栏、浏览器标签页 `favicon` | **透明底、无圆角矩形底板**（仅保留核心图形；`graft` 为蓝→青→翠六边形环+翠绿节点+四棱面菱形） | 站内容器与标签页本身已有背景和边框，再套圆角方块会造成“框中套框”的视觉噪音；核心渐变在浅/深双色表面上均具足够对比度。 | `graft-mark-transparent.svg`、`favicon.svg`、`favicon.ico`（16/32/48 透明 PNG-ICO）；`somlab`：`somlab-mark.svg`、`favicon.svg` |
+| **Tier 2：连接器 / OAuth / 外部卡片缩略图** | **Gemini Connected Apps**、MCP `serverInfo.icons`、OAuth `logo_uri`、Schema.org `SoftwareApplication.image`、外部连接器列表 | **透明四角 + 圆角矩形底板**，浅/深双主题成对提供（Light `#ffffff` 底 + `#cbd5e1` 描边；Dark `#0f172a` 底 + `#334155` 描边）；**PNG 优先、SVG 为辅** | 第三方宿主背景色不可控且常做小尺寸裁切，圆角底板能保证边界稳定与辨识度；许多外部代理/宿主会过滤 SVG 或受 `CSP: sandbox` 影响，因此以 512×512 PNG 作为主入口。**禁止**使用不透明纯白直角方块（如遗留 `gemini-connector-light-512.png`）。 | `graft-icon-light.png`（512）、`graft-icon.png`（512）、`graft-icon-light.svg`、待补齐 `graft-icon.svg`（深色圆角 SVG；**禁止**在 `serverInfo.icons` 中用透明 `/favicon.svg` 顶替） |
+| **Tier 3：OS / 平台级应用图标** | iOS `apple-touch-icon`、PWA `manifest.webmanifest`、Desktop 应用图标、Chrome 扩展图标、系统托盘 | - `apple-touch-icon`：**不透明全出血方底**（`#0f172a`）<br>- PWA / 桌面 / 扩展：**深色圆角矩形底板**<br>- 托盘：遵循 OS 模板图标（透明单色/双色） | iOS 会自动裁切 squircle，透明角会被强制填黑，故必须铺满不透明方底；桌面/扩展/启动器需要实体轮廓对抗任意壁纸。 | `apple-touch-icon.png`（180）、`icon-192.png`、`icon-512.png`、`desktop/assets/icon.*`、`icons/icon-{16,48,128}.png`、`tray-*` |
+
+**跨仓工程约束（与第三方抓取兼容）**：
+
+1. **Google Favicon 爬虫兼容**：官方不将 SVG 列为搜索/Favicon 爬虫首选格式，公开站点须同时声明方形 PNG `<link rel="icon" type="image/png" sizes="48x48" ...>`（或 96/192 等 48 的整数倍）及 `favicon.ico`；部署静态资源时不得输出 `Last-Modified: Thu, 01 Jan 1970 00:00:00 GMT`，以免干扰爬虫与代理缓存校验。
+2. **MCP `serverInfo.icons` 兼容性**：`image/png` 必须排在 `image/svg+xml` 之前；若宿主严格匹配 `theme` 或跳过 SVG，成对 PNG（`graft-icon-light.png` / `graft-icon.png`）仍能稳定兜底。
+3. **功能性图标徽章边界**：卡片内小图标容器（如 `.feature-card__icon`、`.domain-card__icon` 的浅色底块）属于 UI 语义徽章，独立于品牌图标分层，不纳入 Tier 1/2/3 的强制底板规则。
+4. **单源同步**：后续改造应保证 `somlab-site`、`graft-server`、`graft-client` 共享的 `graft-icon*.png` / `graft-icon*.svg` / `graft-mark-transparent.svg` / `favicon.*` 字节级一致（消除当前 `graft-icon.png` 哈希漂移），并清理遗留直角白底 `gemini-connector-light-512.png`。
+
+## 10. `UI-08` 自动化验证门禁
 
 提交任何涉及令牌、CSS、组件或 HTML 的 PR 前，必须按影响范围通过以下门禁：
 
