@@ -58,6 +58,7 @@ type ToolTurnInput struct {
 	Workspace          WorkspaceSnapshot
 	Args               map[string]any
 	SessionID          string
+	Attribution        Attribution
 	RPCID              string
 	PrincipalSubject   string
 	ClientName         string
@@ -298,6 +299,18 @@ func (r *Recorder) RecordSessionStart(ctx context.Context, evt SessionEvent) {
 	evt.ClientName = r.redactor.RedactString(evt.ClientName)
 	evt.ClientVersion = r.redactor.RedactString(evt.ClientVersion)
 	evt.UserAgent = r.redactor.RedactString(evt.UserAgent)
+	attr := attributionFromSourceOrCtx(ctx, Attribution{
+		ClientSessionID: evt.ClientSessionID,
+		ParentSessionID: evt.ParentSessionID,
+		SubAgentID:      evt.SubAgentID,
+		SubAgentRole:    evt.SubAgentRole,
+		Source:          AttributionSource(evt.AttributionSource),
+	})
+	evt.ClientSessionID = attr.ClientSessionID
+	evt.ParentSessionID = attr.ParentSessionID
+	evt.SubAgentID = attr.SubAgentID
+	evt.SubAgentRole = attr.SubAgentRole
+	evt.AttributionSource = string(attr.Source)
 
 	r.mu.Lock()
 	r.sessions[evt.SessionID] = &sessionRuntime{
@@ -388,6 +401,18 @@ func (r *Recorder) RecordMCPRPC(ctx context.Context, evt MCPRPCEvent) {
 		evt.PromptArgs = cleanArgs
 	}
 	evt.ErrorMessage = r.redactor.RedactString(evt.ErrorMessage)
+	attr := attributionFromSourceOrCtx(ctx, Attribution{
+		ClientSessionID: evt.ClientSessionID,
+		ParentSessionID: evt.ParentSessionID,
+		SubAgentID:      evt.SubAgentID,
+		SubAgentRole:    evt.SubAgentRole,
+		Source:          AttributionSource(evt.AttributionSource),
+	})
+	evt.ClientSessionID = attr.ClientSessionID
+	evt.ParentSessionID = attr.ParentSessionID
+	evt.SubAgentID = attr.SubAgentID
+	evt.SubAgentRole = attr.SubAgentRole
+	evt.AttributionSource = string(attr.Source)
 
 	var clientName, subject string
 	if evt.SessionID != "" {
@@ -487,19 +512,25 @@ func (r *Recorder) RecordToolTurn(ctx context.Context, in ToolTurnInput) LLMTool
 		errorSummary = redactedMarker + ": path rejected by sensitivity policy"
 	}
 
+	attr := attributionFromSourceOrCtx(ctx, in.Attribution)
 	turn := LLMToolTurn{
-		SchemaVersion:    SchemaVersion,
-		EventType:        EventLLMToolTurn,
-		InteractionID:    ixID,
-		TS:               now,
-		TraceID:          tc.TraceID,
-		SpanID:           tc.SpanID,
-		SessionID:        in.SessionID,
-		SessionSeq:       seq,
-		RPCID:            in.RPCID,
-		PrincipalSubject: in.PrincipalSubject,
-		ClientName:       in.ClientName,
-		Workspace:        in.Workspace,
+		SchemaVersion:     SchemaVersion,
+		EventType:         EventLLMToolTurn,
+		InteractionID:     ixID,
+		TS:                now,
+		TraceID:           tc.TraceID,
+		SpanID:            tc.SpanID,
+		SessionID:         in.SessionID,
+		ClientSessionID:   attr.ClientSessionID,
+		ParentSessionID:   attr.ParentSessionID,
+		SubAgentID:        attr.SubAgentID,
+		SubAgentRole:      attr.SubAgentRole,
+		AttributionSource: string(attr.Source),
+		SessionSeq:        seq,
+		RPCID:             in.RPCID,
+		PrincipalSubject:  in.PrincipalSubject,
+		ClientName:        in.ClientName,
+		Workspace:         in.Workspace,
 		Tool: ToolCallMeta{
 			Name:       in.ToolName,
 			Action:     in.Action,
@@ -564,6 +595,18 @@ func (r *Recorder) RecordOutcome(ctx context.Context, evt WorkspaceOutcomeEvent)
 	if len(evt.SessionIDs) == 0 {
 		evt.SessionIDs = r.WorkspacesSessions(evt.WorkspaceID)
 	}
+	attr := attributionFromSourceOrCtx(ctx, Attribution{
+		ClientSessionID: evt.ClientSessionID,
+		ParentSessionID: evt.ParentSessionID,
+		SubAgentID:      evt.SubAgentID,
+		SubAgentRole:    evt.SubAgentRole,
+		Source:          AttributionSource(evt.AttributionSource),
+	})
+	evt.ClientSessionID = attr.ClientSessionID
+	evt.ParentSessionID = attr.ParentSessionID
+	evt.SubAgentID = attr.SubAgentID
+	evt.SubAgentRole = attr.SubAgentRole
+	evt.AttributionSource = string(attr.Source)
 	r.enqueueEvent(streamOutcomes, "", "", "", evt.WorkspaceID, now, evt)
 }
 

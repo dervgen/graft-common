@@ -114,7 +114,10 @@ func computeAudit(ds *parsedDataset, cutoff, now time.Time, filter AuditFilter) 
 		rep.TotalToolCalls++
 
 		gKey := turn.SessionID
-		if turn.PrincipalSubject != "" && turn.ClientName != "" && turn.Workspace.ID != "" {
+		if turn.ClientSessionID != "" && turn.AttributionSource != "" && turn.AttributionSource != string(AttributionNone) {
+			// Explicit conversation ID keeps turns unified across >30m gaps and connection pools.
+			gKey = "cs|" + turn.PrincipalSubject + "|" + turn.ClientSessionID
+		} else if turn.PrincipalSubject != "" && turn.ClientName != "" && turn.Workspace.ID != "" {
 			gKey = "pool|" + turn.PrincipalSubject + "|" + turn.ClientName + "|" + turn.Workspace.ID
 		} else if gKey == "" {
 			gKey = "ws|" + turn.Workspace.ID

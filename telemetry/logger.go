@@ -40,6 +40,23 @@ func (h *traceContextHandler) Handle(ctx context.Context, rec slog.Record) error
 	if sid := SessionFromContext(ctx); sid != "" {
 		clone.AddAttrs(slog.String("session_id", sid))
 	}
+	if attr, ok := AttributionFromContext(ctx); ok {
+		if attr.ClientSessionID != "" {
+			clone.AddAttrs(slog.String("client_session_id", attr.ClientSessionID))
+		}
+		if attr.ParentSessionID != "" {
+			clone.AddAttrs(slog.String("parent_session_id", attr.ParentSessionID))
+		}
+		if attr.SubAgentID != "" {
+			clone.AddAttrs(slog.String("sub_agent_id", attr.SubAgentID))
+		}
+		if attr.SubAgentRole != "" {
+			clone.AddAttrs(slog.String("sub_agent_role", attr.SubAgentRole))
+		}
+		if attr.Source != "" {
+			clone.AddAttrs(slog.String("attribution_source", string(attr.Source)))
+		}
+	}
 	if wsID := WorkspaceFromContext(ctx); wsID != "" {
 		clone.AddAttrs(slog.String("workspace_id", wsID))
 	}

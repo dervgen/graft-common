@@ -57,6 +57,11 @@ type SessionEvent struct {
 	EventType            string    `json:"event_type"`
 	TraceID              string    `json:"trace_id,omitempty"`
 	SessionID            string    `json:"session_id"`
+	ClientSessionID      string    `json:"client_session_id,omitempty"`
+	ParentSessionID      string    `json:"parent_session_id,omitempty"`
+	SubAgentID           string    `json:"sub_agent_id,omitempty"`
+	SubAgentRole         string    `json:"sub_agent_role,omitempty"`
+	AttributionSource    string    `json:"attribution_source,omitempty"`
 	PrincipalSubject     string    `json:"principal_subject,omitempty"`
 	ClientName           string    `json:"client_name,omitempty"`
 	ClientVersion        string    `json:"client_version,omitempty"`
@@ -74,22 +79,27 @@ type SessionEvent struct {
 
 // MCPRPCEvent records non-tool MCP JSON-RPC calls (initialize, tools/list, prompts/*, protocol errors).
 type MCPRPCEvent struct {
-	TS            time.Time         `json:"ts"`
-	PromptArgs    map[string]string `json:"prompt_args,omitempty"`
-	EventType     string            `json:"event_type"`
-	TraceID       string            `json:"trace_id,omitempty"`
-	SpanID        string            `json:"span_id,omitempty"`
-	SessionID     string            `json:"session_id,omitempty"`
-	RPCID         string            `json:"rpc_id,omitempty"`
-	Method        string            `json:"method"`
-	PromptName    string            `json:"prompt_name,omitempty"`
-	Status        string            `json:"status"`
-	ErrorMessage  string            `json:"error_message,omitempty"`
-	DurationMS    int64             `json:"duration_ms"`
-	SchemaVersion int               `json:"schema_version"`
-	SessionSeq    int               `json:"session_seq,omitempty"`
-	RPCErrorCode  int               `json:"rpc_error_code,omitempty"`
-	ResponseBytes int               `json:"response_bytes,omitempty"`
+	TS                time.Time         `json:"ts"`
+	PromptArgs        map[string]string `json:"prompt_args,omitempty"`
+	EventType         string            `json:"event_type"`
+	TraceID           string            `json:"trace_id,omitempty"`
+	SpanID            string            `json:"span_id,omitempty"`
+	SessionID         string            `json:"session_id,omitempty"`
+	ClientSessionID   string            `json:"client_session_id,omitempty"`
+	ParentSessionID   string            `json:"parent_session_id,omitempty"`
+	SubAgentID        string            `json:"sub_agent_id,omitempty"`
+	SubAgentRole      string            `json:"sub_agent_role,omitempty"`
+	AttributionSource string            `json:"attribution_source,omitempty"`
+	RPCID             string            `json:"rpc_id,omitempty"`
+	Method            string            `json:"method"`
+	PromptName        string            `json:"prompt_name,omitempty"`
+	Status            string            `json:"status"`
+	ErrorMessage      string            `json:"error_message,omitempty"`
+	DurationMS        int64             `json:"duration_ms"`
+	SchemaVersion     int               `json:"schema_version"`
+	SessionSeq        int               `json:"session_seq,omitempty"`
+	RPCErrorCode      int               `json:"rpc_error_code,omitempty"`
+	ResponseBytes     int               `json:"response_bytes,omitempty"`
 }
 
 // WorkspaceSnapshot captures the target workspace metadata at the moment of a tool call.
@@ -149,40 +159,50 @@ type PayloadCapture struct {
 
 // LLMToolTurn records a single MCP tools/call interaction between an LLM client and graft.
 type LLMToolTurn struct {
-	TS               time.Time         `json:"ts"`
-	Workspace        WorkspaceSnapshot `json:"workspace"`
-	Tool             ToolCallMeta      `json:"tool"`
-	Execution        ExecutionMeta     `json:"execution"`
-	Signals          TurnSignals       `json:"signals"`
-	Payload          PayloadCapture    `json:"payload"`
-	EventType        string            `json:"event_type"`
-	InteractionID    string            `json:"interaction_id"`
-	TraceID          string            `json:"trace_id,omitempty"`
-	SpanID           string            `json:"span_id,omitempty"`
-	SessionID        string            `json:"session_id,omitempty"`
-	RPCID            string            `json:"rpc_id,omitempty"`
-	PrincipalSubject string            `json:"principal_subject,omitempty"`
-	ClientName       string            `json:"client_name,omitempty"`
-	SchemaVersion    int               `json:"schema_version"`
-	SessionSeq       int               `json:"session_seq"`
+	TS                time.Time         `json:"ts"`
+	Workspace         WorkspaceSnapshot `json:"workspace"`
+	Tool              ToolCallMeta      `json:"tool"`
+	Execution         ExecutionMeta     `json:"execution"`
+	Signals           TurnSignals       `json:"signals"`
+	Payload           PayloadCapture    `json:"payload"`
+	EventType         string            `json:"event_type"`
+	InteractionID     string            `json:"interaction_id"`
+	TraceID           string            `json:"trace_id,omitempty"`
+	SpanID            string            `json:"span_id,omitempty"`
+	SessionID         string            `json:"session_id,omitempty"`
+	ClientSessionID   string            `json:"client_session_id,omitempty"`
+	ParentSessionID   string            `json:"parent_session_id,omitempty"`
+	SubAgentID        string            `json:"sub_agent_id,omitempty"`
+	SubAgentRole      string            `json:"sub_agent_role,omitempty"`
+	AttributionSource string            `json:"attribution_source,omitempty"`
+	RPCID             string            `json:"rpc_id,omitempty"`
+	PrincipalSubject  string            `json:"principal_subject,omitempty"`
+	ClientName        string            `json:"client_name,omitempty"`
+	SchemaVersion     int               `json:"schema_version"`
+	SessionSeq        int               `json:"session_seq"`
 }
 
 // WorkspaceOutcomeEvent links workspace delivery/cleanup events back to the MCP sessions that touched it.
 type WorkspaceOutcomeEvent struct {
-	TS               time.Time `json:"ts"`
-	EventType        string    `json:"event_type"`
-	TraceID          string    `json:"trace_id,omitempty"`
-	WorkspaceID      string    `json:"workspace_id"`
-	Repo             string    `json:"repo,omitempty"`
-	Branch           string    `json:"branch,omitempty"`
-	BaseSHA          string    `json:"base_sha,omitempty"`
-	OutcomeAction    string    `json:"outcome_action"`
-	SessionIDs       []string  `json:"session_ids,omitempty"`
-	SchemaVersion    int       `json:"schema_version"`
-	DiffFilesChanged int       `json:"diff_files_changed,omitempty"`
-	DiffInsertions   int       `json:"diff_insertions,omitempty"`
-	DiffDeletions    int       `json:"diff_deletions,omitempty"`
-	PRNumber         int       `json:"pr_number,omitempty"`
+	TS                time.Time `json:"ts"`
+	EventType         string    `json:"event_type"`
+	TraceID           string    `json:"trace_id,omitempty"`
+	WorkspaceID       string    `json:"workspace_id"`
+	Repo              string    `json:"repo,omitempty"`
+	Branch            string    `json:"branch,omitempty"`
+	BaseSHA           string    `json:"base_sha,omitempty"`
+	OutcomeAction     string    `json:"outcome_action"`
+	SessionIDs        []string  `json:"session_ids,omitempty"`
+	ClientSessionID   string    `json:"client_session_id,omitempty"`
+	ParentSessionID   string    `json:"parent_session_id,omitempty"`
+	SubAgentID        string    `json:"sub_agent_id,omitempty"`
+	SubAgentRole      string    `json:"sub_agent_role,omitempty"`
+	AttributionSource string    `json:"attribution_source,omitempty"`
+	SchemaVersion     int       `json:"schema_version"`
+	DiffFilesChanged  int       `json:"diff_files_changed,omitempty"`
+	DiffInsertions    int       `json:"diff_insertions,omitempty"`
+	DiffDeletions     int       `json:"diff_deletions,omitempty"`
+	PRNumber          int       `json:"pr_number,omitempty"`
 }
 
 // FeedbackEvent records explicit human or automated evaluation labels for continuous improvement.

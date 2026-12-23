@@ -24,6 +24,7 @@ const (
 	ctxKeyTrace ctxKey = iota + 1
 	ctxKeySession
 	ctxKeyWorkspace
+	ctxKeyAttribution
 )
 
 // TraceContext holds W3C TraceContext fields and request correlation identifiers.
