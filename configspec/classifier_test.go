@@ -109,6 +109,24 @@ func TestClassifyConfigPatchTiers(t *testing.T) {
 	if !immUpdSame.Valid || immUpdSame.MaxTier != TierRead {
 		t.Fatalf("expected neutral no-op for unchanged auto_update subfield, got %+v", immUpdSame)
 	}
+
+	// Tier 3: mutating auto_start (or case-variant) is immutable.
+	immStart := ClassifyConfigPatch(base, map[string]any{"auto_start": true})
+	if immStart.Valid || immStart.MaxTier != TierImmutable || immStart.Merged != nil {
+		t.Fatalf("expected immutable rejection for auto_start, got %+v", immStart)
+	}
+	immStartCase := ClassifyConfigPatch(base, map[string]any{"AUTO_START": true})
+	if immStartCase.Valid || immStartCase.MaxTier != TierImmutable || immStartCase.Merged != nil {
+		t.Fatalf("expected immutable rejection for AUTO_START case variant, got %+v", immStartCase)
+	}
+	immStartClear := ClassifyConfigPatch(map[string]any{"auto_start": true}, map[string]any{"auto_start": nil})
+	if immStartClear.Valid || immStartClear.MaxTier != TierImmutable || immStartClear.Merged != nil {
+		t.Fatalf("expected immutable rejection for clearing auto_start, got %+v", immStartClear)
+	}
+	immStartSame := ClassifyConfigPatch(map[string]any{"auto_start": false}, map[string]any{"auto_start": false})
+	if !immStartSame.Valid || immStartSame.MaxTier != TierRead {
+		t.Fatalf("expected neutral no-op for unchanged auto_start, got %+v", immStartSame)
+	}
 }
 
 func TestClassifyConfigPatchBlocksBypassMatrix(t *testing.T) {
