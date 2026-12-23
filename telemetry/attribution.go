@@ -136,6 +136,23 @@ func sanitizeAttributionRole(raw string) (val, dropReason string) {
 	return s, ""
 }
 
+func normalizeAttributionSource(raw AttributionSource) (AttributionSource, bool) {
+	switch strings.ToLower(strings.TrimSpace(string(raw))) {
+	case "", string(AttributionNone):
+		return AttributionNone, true
+	case string(AttributionMeta):
+		return AttributionMeta, true
+	case string(AttributionHeader):
+		return AttributionHeader, true
+	case string(AttributionHandle):
+		return AttributionHandle, true
+	case string(AttributionArg):
+		return AttributionArg, true
+	default:
+		return AttributionNone, false
+	}
+}
+
 // SanitizeAttribution validates each attribution field independently (fail-open: invalid fields
 // are dropped rather than failing the request) and returns normalized metadata plus drop reasons.
 func SanitizeAttribution(in Attribution, src AttributionSource) (Attribution, []string) {
@@ -164,13 +181,15 @@ func SanitizeAttribution(in Attribution, src AttributionSource) (Attribution, []
 		out.SubAgentRole = v
 	}
 	if !out.IsEmpty() {
-		if src == "" || src == AttributionNone {
-			src = in.Source
+		chosen := src
+		if strings.TrimSpace(string(chosen)) == "" || strings.EqualFold(strings.TrimSpace(string(chosen)), string(AttributionNone)) {
+			chosen = in.Source
 		}
-		if src == "" || src == AttributionNone {
-			src = AttributionNone
+		normSrc, ok := normalizeAttributionSource(chosen)
+		if !ok {
+			dropped = append(dropped, "invalid_source")
 		}
-		out.Source = src
+		out.Source = normSrc
 	}
 	return out, dropped
 }

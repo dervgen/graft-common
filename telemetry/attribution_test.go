@@ -275,6 +275,35 @@ func TestAttributionLoggerAndRecorder(t *testing.T) {
 	if traj.SessionID != "" || traj.ClientSessionID != "conv_stateless" || len(traj.Outcomes) != 1 {
 		t.Fatalf("unexpected stateless EvalTrajectory: %+v", traj)
 	}
+
+	// Internal synthetic collector key "cs:<client_session_id>" must not match ExportEvalFiltered sessionFilter.
+	evalBuf.Reset()
+	exportedSynthetic, err := rec.ExportEvalFiltered(24*time.Hour, "cs:conv_stateless", "", "", "eval", &evalBuf)
+	if err != nil || exportedSynthetic != 0 {
+		t.Fatalf("expected synthetic cs: key rejected by sessionFilter, got n=%d err=%v", exportedSynthetic, err)
+	}
+}
+
+func TestSanitizeAttributionSourceAllowlist(t *testing.T) {
+	got, dropped := SanitizeAttribution(Attribution{ClientSessionID: "conv_1"}, AttributionSource(" META "))
+	if got.Source != AttributionMeta || len(dropped) != 0 {
+		t.Fatalf("expected normalized meta source without drops, got %+v dropped=%v", got, dropped)
+	}
+	for _, bad := range []AttributionSource{"ghp_secret_leak", "bogus\nline", "spoofed"} {
+		got, dropped := SanitizeAttribution(Attribution{ClientSessionID: "conv_1"}, bad)
+		if got.Source != AttributionNone || len(dropped) != 1 || dropped[0] != "invalid_source" {
+			t.Fatalf("expected invalid source %q coerced to none with invalid_source drop, got %+v dropped=%v", bad, got, dropped)
+		}
+	}
+	// ContextWithAttribution also rejects spoofed sources via SanitizeAttribution.
+	ctx := ContextWithAttribution(context.Background(), Attribution{
+		ClientSessionID: "conv_1",
+		Source:          AttributionSource("ghp_bad_source"),
+	})
+	fromCtx, ok := AttributionFromContext(ctx)
+	if !ok || fromCtx.Source != AttributionNone {
+		t.Fatalf("expected context source coerced to none, got ok=%v attr=%+v", ok, fromCtx)
+	}
 }
 
 func TestSanitizeAttributionExtendedCredPrefixes(t *testing.T) {

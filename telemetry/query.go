@@ -608,8 +608,8 @@ func (r *Recorder) ExportEvalFiltered(since time.Duration, sessionFilter, wsFilt
 		summaries[sessionCollectorKey(s.SessionID, s.ClientSessionID)] = s
 	}
 	var sessionIDs []string
-	for id := range ds.sessions {
-		if sessionFilter != "" && id != sessionFilter {
+	for id, col := range ds.sessions {
+		if sessionFilter != "" && col.sessionID != sessionFilter {
 			continue
 		}
 		sessionIDs = append(sessionIDs, id)
