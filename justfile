@@ -23,4 +23,7 @@ test:
 test-race:
     CGO_ENABLED=1 go test -race -count=1 ./...
 
-check: fmt-check vet lint test-race
+ssot-check:
+    bash scripts/check-ssot-sync.sh
+
+check: ssot-check fmt-check vet lint test-race

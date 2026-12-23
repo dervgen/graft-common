@@ -9,21 +9,22 @@
 - **Apache-2.0 Open-Source Hygiene**: Every file, comment, test fixture, and commit must be safe for public Apache-2.0 distribution. Never commit tokens, private keys, internal IPs, or proprietary test payloads.
 - **Cross-Platform Purity**: Keep core code portable across `linux`, `darwin`, and `windows` (`CGO_ENABLED=0`). Isolate OS-specific syscalls behind build-tagged `*_unix.go`, `*_linux.go`, `*_freebsd.go`, `*_windows.go`, and `*_other.go` files.
 
-## 2. Package Layout (11 Packages)
+## 2. Package Layout (12 Packages)
 
 | Package | Responsibility | Key Files / Platform Splits |
 |---|---|---|
 | `atomicfile` | `0600` atomic temp-write + fsync + rename, symlink-safe bounded reads (`ReadFileNoFollow`), and `DirLock`/`SyncDir` (`atomicfile_windows.go` uses `LockFileEx`, `FILE_FLAG_OPEN_REPARSE_POINT`, and `FILE_TYPE_DISK`; `atomicfile_other.go` covers `!unix && !windows`) | `atomicfile.go`, `atomicfile_unix.go`, `atomicfile_windows.go`, `atomicfile_windows_test.go`, `atomicfile_other.go` |
 | `backoff` | Overflow-safe exponential backoff with capped symmetric jitter, explicit `Reset()`, and context-aware `Wait()` | `backoff.go`, `backoff_test.go` |
 | `clock` | Minimal `Clock`/`Timer`/`Ticker` abstraction with `Real()` and deterministic `Fake` clock (`Advance`, `Set`, `AwaitWaiters`) | `clock.go`, `fake.go`, `clock_test.go` |
+| `configspec` | Remote agent configuration risk-tier classification (`TierRead`/`TierTighten`/`TierExpand`/`TierImmutable`), RFC 7396 merge patch application, and zero-secret validation | `classifier.go`, `classifier_test.go` |
 | `deviceauth` | RFC 8628-style Device Code generation/validation (`XXXX-XXXX`), SHA-256 token digest/constant-time matching, non-loopback HTTPS URL checks, structured `APIError`/`IsFatalAuthError`, redirect-disabled `Client` (`Start`/`PollOnce`/`Poll`/`Revoke`), and `WriteDeviceError` | `code.go`, `errors.go`, `client.go`, `http.go`, `deviceauth_test.go` |
 | `diskfree` | Cross-platform available filesystem byte probing (`AvailableBytes`) using stdlib syscalls only | `diskfree.go`, `diskfree_{unix,freebsd,windows,other}.go` |
-| `envelope` | HKDF-SHA256 + AES-256-GCM credential envelopes, master key decoding/rotation helpers, and SSRF-hardened outbound HTTP client | `envelope.go`, `http.go`, `envelope_ssrf_test.go` |
+| `envelope` | HKDF-SHA256 + AES-256-GCM credential envelopes, X25519 E2E `SealedBox`, master key decoding/rotation helpers, and SSRF-hardened outbound HTTP client | `envelope.go`, `http.go`, `sealed.go`, `envelope_ssrf_test.go`, `sealed_test.go` |
 | `gitx` | Bounded `git` subprocess helpers disabling hooks (`core.hooksPath=/dev/null`), `IsSafeRef`/`IsSafeBranchName` validators, and process-group cleanup | `gitx.go`, `procgroup_unix.go`, `procgroup_other.go` |
 | `httpx` | Unified JSON response/error envelopes and base-path normalization (`NormalizeBasePath`, `BasePathPrefixes`) | `httpx.go` |
-| `telemetry` | Secret redaction (`Redactor`), structured `slog` helpers, W3C TraceContext, Prometheus metrics, OTLP span export, HTTP middleware (`RouteNormalizer`), and local audit recorder/query store | `redact.go`, `logger.go`, `metrics.go`, `trace.go`, `http.go`, `audit.go`, `recorder.go`, `query.go`, `open_{unix,other}.go`, `proc_metrics_{linux,other}.go` |
-| `toolspec` | Shared MCP tool catalog (**29 core tools**), capability policy (`CapabilityPolicy`), and **34 `ErrorCode` constants** (`E_OK` + 33) | `catalog.go`, `errors.go`, `catalog_contract_test.go` |
-| `workspace` | Workspace models, permission modes (`read`/`write`/`exec`), sensitive-path checks (`IsSensitivePath`), safe `os.OpenRoot`/`O_NOFOLLOW` helpers, `bwrap` masking, conflict detection, and notes/fleet/review stores | `workspace.go`, `bwrap_mask.go`, `conflicts.go`, `fleet.go`, `fleet_manifest.go`, `notes.go`, `review_ledger.go`, `open_nofollow_{unix,other}.go`, `procgroup_{unix,other}.go` |
+| `telemetry` | Secret redaction (`Redactor`), structured `slog` helpers, session/sub-agent `Attribution`, W3C TraceContext, Prometheus metrics, OTLP span export, HTTP middleware (`RouteNormalizer`), and local audit recorder/query store | `redact.go`, `logger.go`, `attribution.go`, `metrics.go`, `trace.go`, `http.go`, `audit.go`, `recorder.go`, `query.go`, `open_{unix,other}.go`, `proc_metrics_{linux,other}.go` |
+| `toolspec` | Shared MCP tool catalog (**37 core tools**), capability policy (`CapabilityPolicy`), and **48 `ErrorCode` constants** (`E_OK` + 47) | `catalog.go`, `errors.go`, `failure.go`, `catalog_contract_test.go` |
+| `workspace` | Workspace models, permission modes (`read`/`write`/`exec`), sensitive-path checks (`IsSensitivePath`), safe `os.OpenRoot`/`O_NOFOLLOW` helpers, `bwrap` masking, conflict detection, and notes/fleet/review stores | `workspace.go`, `bwrap_mask.go`, `conflicts.go`, `fleet.go`, `fleet_manifest.go`, `notes.go`, `review_ledger.go`, `open_nofollow_{unix,windows,other}.go`, `procgroup_{unix,other}.go` |
 
 ## 3. Non-Negotiable Security & Compatibility Invariants
 
@@ -34,7 +35,7 @@
 5. **Git Ref/Branch Safety**: Validate untrusted refs and branch names with `gitx.IsSafeRef` / `gitx.IsSafeBranchName` before invoking bounded `git` subprocesses.
 6. **Backward Compatibility & Downstream Parity**:
    - Changes to `toolspec/catalog.go` or `toolspec/errors.go` are SSOT changes consumed by both `graft-server` (including `scripts/check-ssot-sync.sh` and `internal/protocol/tools.json`) and `graft-client` (including `protocol/tools.json`, `extensions/graft-web-plugin/shared/tools.js`, and `internal/tools/tools_ssot_test.go`).
-   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`. (Latest release target: `v0.3.1`.)
+   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`. (Latest release target: `v0.7.2`.)
 7. **Design Token & UI Standards SSOT (`design-tokens/`)**:
    - `design-tokens/tokens.json` (rules in [design-tokens/STANDARDS.md](design-tokens/STANDARDS.md) and usage in [design-tokens/README.md](design-tokens/README.md)) is the cross-repo SSOT for Graft Indigo and SomLab Warm Paper palettes, typography scales, and radii.
    - Never hand-edit `design-tokens/generated/*` or downstream generated files; never hardcode hex colors inside `design-tokens/gen-tokens.mjs`. Any change to `tokens.json` must pass `go test ./design-tokens/...` and be synced via `gen-tokens.mjs --write` / `--check` across `graft-server`, `graft-client`, and `somlab-site`.
@@ -42,7 +43,7 @@
 ## 4. Verification Gates
 
 ```bash
-just check        # fmt-check, vet, lint (golangci-lint), test-race
+just check        # ssot-check, fmt-check, vet, lint (golangci-lint), test-race
 ```
 
 Equivalent direct commands (when `just` is unavailable):
