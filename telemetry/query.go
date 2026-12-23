@@ -59,12 +59,16 @@ type SummaryReport struct {
 
 // SessionFilter filters session queries.
 type SessionFilter struct {
-	WorkspaceID string
-	Repo        string
-	Since       time.Duration
-	HasErrors   bool
-	Limit       int
-	Offset      int
+	WorkspaceID     string
+	Repo            string
+	ClientSessionID string
+	ParentSessionID string
+	SubAgentID      string
+	SubAgentRole    string
+	Since           time.Duration
+	HasErrors       bool
+	Limit           int
+	Offset          int
 }
 
 // SessionSummary describes one MCP session and its correlated outcomes/feedback.
@@ -72,6 +76,11 @@ type SessionSummary struct {
 	StartedAt           time.Time `json:"started_at"`
 	LastActive          time.Time `json:"last_active"`
 	SessionID           string    `json:"session_id"`
+	ClientSessionID     string    `json:"client_session_id,omitempty"`
+	ParentSessionID     string    `json:"parent_session_id,omitempty"`
+	SubAgentID          string    `json:"sub_agent_id,omitempty"`
+	SubAgentRole        string    `json:"sub_agent_role,omitempty"`
+	AttributionSource   string    `json:"attribution_source,omitempty"`
 	ClientName          string    `json:"client_name,omitempty"`
 	ClientVersion       string    `json:"client_version,omitempty"`
 	PrincipalSubject    string    `json:"principal_subject,omitempty"`
@@ -107,6 +116,11 @@ type EvalTrajectory struct {
 	StartedAt           time.Time               `json:"started_at"`
 	LastActive          time.Time               `json:"last_active"`
 	SessionID           string                  `json:"session_id"`
+	ClientSessionID     string                  `json:"client_session_id,omitempty"`
+	ParentSessionID     string                  `json:"parent_session_id,omitempty"`
+	SubAgentID          string                  `json:"sub_agent_id,omitempty"`
+	SubAgentRole        string                  `json:"sub_agent_role,omitempty"`
+	AttributionSource   string                  `json:"attribution_source,omitempty"`
 	WorkspaceID         string                  `json:"workspace_id,omitempty"`
 	Repo                string                  `json:"repo,omitempty"`
 	Branch              string                  `json:"branch,omitempty"`
@@ -129,16 +143,25 @@ type parsedDataset struct {
 }
 
 type sessionCollector struct {
-	startedAt  time.Time
-	lastActive time.Time
-	sessionID  string
-	clientName string
-	clientVer  string
-	subject    string
-	workspaces map[string]struct{}
-	repos      map[string]struct{}
-	events     []json.RawMessage
-	turns      []LLMToolTurn
+	startedAt         time.Time
+	lastActive        time.Time
+	sessionID         string
+	clientName        string
+	clientVer         string
+	subject           string
+	clientSessionID   string
+	parentSessionID   string
+	subAgentID        string
+	subAgentRole      string
+	attributionSource string
+	clientSessionIDs  map[string]struct{}
+	parentSessionIDs  map[string]struct{}
+	subAgentIDs       map[string]struct{}
+	subAgentRoles     map[string]struct{}
+	workspaces        map[string]struct{}
+	repos             map[string]struct{}
+	events            []json.RawMessage
+	turns             []LLMToolTurn
 }
 
 // Summary computes aggregated LLM interaction metrics from persisted + buffered telemetry.
@@ -183,6 +206,26 @@ func (r *Recorder) ListSessions(filter SessionFilter) (SessionListResult, error)
 				continue
 			}
 			if _, ok := col.repos[filter.Repo]; !ok {
+				continue
+			}
+		}
+		if filter.ClientSessionID != "" {
+			if col := ds.sessions[s.SessionID]; col == nil || !hasSetKey(col.clientSessionIDs, filter.ClientSessionID) {
+				continue
+			}
+		}
+		if filter.ParentSessionID != "" {
+			if col := ds.sessions[s.SessionID]; col == nil || !hasSetKey(col.parentSessionIDs, filter.ParentSessionID) {
+				continue
+			}
+		}
+		if filter.SubAgentID != "" {
+			if col := ds.sessions[s.SessionID]; col == nil || !hasSetKey(col.subAgentIDs, filter.SubAgentID) {
+				continue
+			}
+		}
+		if filter.SubAgentRole != "" {
+			if col := ds.sessions[s.SessionID]; col == nil || !hasSetKey(col.subAgentRoles, strings.ToLower(strings.TrimSpace(filter.SubAgentRole))) {
 				continue
 			}
 		}
@@ -323,6 +366,7 @@ func (r *Recorder) GetSessionTimeline(sessionID string) (SessionTimeline, bool, 
 			if se.PrincipalSubject != "" && col.subject == "" {
 				col.subject = se.PrincipalSubject
 			}
+			recordCollectorAttribution(col, se.ClientSessionID, se.ParentSessionID, se.SubAgentID, se.SubAgentRole, se.AttributionSource)
 			for _, wsID := range se.WorkspacesTouched {
 				col.workspaces[wsID] = struct{}{}
 			}
@@ -334,6 +378,7 @@ func (r *Recorder) GetSessionTimeline(sessionID string) (SessionTimeline, bool, 
 				return
 			}
 			col := ensureSessionCollector(ds, me.SessionID, me.TS)
+			recordCollectorAttribution(col, me.ClientSessionID, me.ParentSessionID, me.SubAgentID, me.SubAgentRole, me.AttributionSource)
 			col.events = append(col.events, append(json.RawMessage(nil), raw...))
 			eventCount++
 		case EventLLMToolTurn:
@@ -352,6 +397,7 @@ func (r *Recorder) GetSessionTimeline(sessionID string) (SessionTimeline, bool, 
 			if turn.PrincipalSubject != "" && col.subject == "" {
 				col.subject = turn.PrincipalSubject
 			}
+			recordCollectorAttribution(col, turn.ClientSessionID, turn.ParentSessionID, turn.SubAgentID, turn.SubAgentRole, turn.AttributionSource)
 			if turn.Workspace.ID != "" {
 				col.workspaces[turn.Workspace.ID] = struct{}{}
 			}
@@ -630,6 +676,11 @@ func (r *Recorder) ExportEvalFiltered(since time.Duration, sessionFilter, wsFilt
 			StartedAt:           col.startedAt,
 			LastActive:          col.lastActive,
 			SessionID:           sid,
+			ClientSessionID:     col.clientSessionID,
+			ParentSessionID:     col.parentSessionID,
+			SubAgentID:          col.subAgentID,
+			SubAgentRole:        col.subAgentRole,
+			AttributionSource:   col.attributionSource,
 			WorkspaceID:         primaryWS,
 			Repo:                repo,
 			Branch:              branch,
@@ -723,6 +774,7 @@ func (r *Recorder) loadDataset(cutoff time.Time) (*parsedDataset, error) {
 			if se.PrincipalSubject != "" && col.subject == "" {
 				col.subject = se.PrincipalSubject
 			}
+			recordCollectorAttribution(col, se.ClientSessionID, se.ParentSessionID, se.SubAgentID, se.SubAgentRole, se.AttributionSource)
 			for _, wsID := range se.WorkspacesTouched {
 				col.workspaces[wsID] = struct{}{}
 			}
@@ -734,6 +786,7 @@ func (r *Recorder) loadDataset(cutoff time.Time) (*parsedDataset, error) {
 			}
 			if me.SessionID != "" {
 				col := ensureSessionCollector(ds, me.SessionID, me.TS)
+				recordCollectorAttribution(col, me.ClientSessionID, me.ParentSessionID, me.SubAgentID, me.SubAgentRole, me.AttributionSource)
 				col.events = append(col.events, append(json.RawMessage(nil), raw...))
 			}
 		case EventLLMToolTurn:
@@ -753,6 +806,7 @@ func (r *Recorder) loadDataset(cutoff time.Time) (*parsedDataset, error) {
 				if turn.PrincipalSubject != "" && col.subject == "" {
 					col.subject = turn.PrincipalSubject
 				}
+				recordCollectorAttribution(col, turn.ClientSessionID, turn.ParentSessionID, turn.SubAgentID, turn.SubAgentRole, turn.AttributionSource)
 				if turn.Workspace.ID != "" {
 					col.workspaces[turn.Workspace.ID] = struct{}{}
 				}
@@ -971,11 +1025,15 @@ func ensureSessionCollector(ds *parsedDataset, sessionID string, ts time.Time) *
 	col, ok := ds.sessions[sessionID]
 	if !ok {
 		col = &sessionCollector{
-			sessionID:  sessionID,
-			startedAt:  ts,
-			lastActive: ts,
-			workspaces: make(map[string]struct{}),
-			repos:      make(map[string]struct{}),
+			sessionID:        sessionID,
+			startedAt:        ts,
+			lastActive:       ts,
+			clientSessionIDs: make(map[string]struct{}),
+			parentSessionIDs: make(map[string]struct{}),
+			subAgentIDs:      make(map[string]struct{}),
+			subAgentRoles:    make(map[string]struct{}),
+			workspaces:       make(map[string]struct{}),
+			repos:            make(map[string]struct{}),
 		}
 		ds.sessions[sessionID] = col
 		return col
@@ -1037,6 +1095,11 @@ func buildSessionSummaries(ds *parsedDataset) []SessionSummary {
 			StartedAt:           col.startedAt,
 			LastActive:          col.lastActive,
 			SessionID:           col.sessionID,
+			ClientSessionID:     col.clientSessionID,
+			ParentSessionID:     col.parentSessionID,
+			SubAgentID:          col.subAgentID,
+			SubAgentRole:        col.subAgentRole,
+			AttributionSource:   col.attributionSource,
 			ClientName:          col.clientName,
 			ClientVersion:       col.clientVer,
 			PrincipalSubject:    col.subject,
@@ -1304,6 +1367,48 @@ func percentileInt64(sorted []int64, pct int) int64 {
 		idx = len(sorted) - 1
 	}
 	return sorted[idx]
+}
+
+func hasSetKey(m map[string]struct{}, k string) bool {
+	if len(m) == 0 {
+		return false
+	}
+	_, ok := m[k]
+	return ok
+}
+
+func recordCollectorAttribution(col *sessionCollector, clientSessionID, parentSessionID, subAgentID, subAgentRole, source string) {
+	if col == nil {
+		return
+	}
+	if clientSessionID != "" {
+		if col.clientSessionID == "" {
+			col.clientSessionID = clientSessionID
+		}
+		col.clientSessionIDs[clientSessionID] = struct{}{}
+	}
+	if parentSessionID != "" {
+		if col.parentSessionID == "" {
+			col.parentSessionID = parentSessionID
+		}
+		col.parentSessionIDs[parentSessionID] = struct{}{}
+	}
+	if subAgentID != "" {
+		if col.subAgentID == "" {
+			col.subAgentID = subAgentID
+		}
+		col.subAgentIDs[subAgentID] = struct{}{}
+	}
+	if subAgentRole != "" {
+		norm := strings.ToLower(strings.TrimSpace(subAgentRole))
+		if col.subAgentRole == "" {
+			col.subAgentRole = norm
+		}
+		col.subAgentRoles[norm] = struct{}{}
+	}
+	if source != "" && col.attributionSource == "" {
+		col.attributionSource = source
+	}
 }
 
 func containsString(slice []string, target string) bool {

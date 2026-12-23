@@ -537,6 +537,8 @@ type Metrics struct {
 	MCPToolResponseBytes              *CounterVec
 	MCPSessionsActive                 *GaugeVec
 	MCPSessionsCreated                *CounterVec
+	MCPAttributionRequestsTotal       *CounterVec
+	MCPAttributionDroppedTotal        *CounterVec
 	WorkspacesActive                  *GaugeVec
 	WorkspacesSyncTotal               *CounterVec
 	WorkspacesGCRemoved               *CounterVec
@@ -647,6 +649,16 @@ func NewMetrics() *Metrics {
 		MCPSessionsCreated: reg.NewCounterVec(
 			"graft_mcp_sessions_created_total",
 			"Total MCP sessions created.",
+		),
+		MCPAttributionRequestsTotal: reg.NewCounterVec(
+			"graft_mcp_attribution_requests_total",
+			"Total MCP tool calls partitioned by attribution provenance and presence of parent/sub-agent tags.",
+			"source", "has_parent", "has_sub_agent",
+		),
+		MCPAttributionDroppedTotal: reg.NewCounterVec(
+			"graft_mcp_attribution_dropped_total",
+			"Total invalid or credential-like attribution fields dropped during sanitization.",
+			"reason",
 		),
 		WorkspacesActive: reg.NewGaugeVec(
 			"graft_workspaces_active",
@@ -899,6 +911,12 @@ func NewMetrics() *Metrics {
 	}
 	for _, kind := range []string{"agent_event", "plugin_event", "call_ack", "call_chunk", "call_result", "call_cancel", "approval_decision"} {
 		m.AgentHubRelayPublishErrorsTotal.EnsureSeries(kind)
+	}
+	for _, reason := range []string{"invalid_format", "too_long", "token_prefix"} {
+		m.MCPAttributionDroppedTotal.EnsureSeries(reason)
+	}
+	for _, src := range []string{"none", "meta", "header", "handle", "arg"} {
+		m.MCPAttributionRequestsTotal.EnsureSeries(src, "false", "false")
 	}
 	return m
 }
