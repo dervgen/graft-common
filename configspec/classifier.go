@@ -1076,7 +1076,7 @@ func classifyLogging(before, after, rawPatch map[string]any, res *PlanResult) {
 				addDiff(res, FieldDiff{Path: p, Before: before[k], After: after[k], Classification: "expand", Tier: TierExpand, RestartRequired: true, Reason: "raises or alters log verbosity"})
 			}
 		case "retention_days":
-			addDiff(res, FieldDiff{Path: p, Before: before[k], After: after[k], Classification: "expand", Tier: TierExpand, RestartRequired: true, Reason: "changing audit retention affects history durability and disk usage"})
+			addDiff(res, FieldDiff{Path: p, Before: before[k], After: after[k], Classification: "expand", Tier: TierExpand, RestartRequired: false, Reason: "changing audit retention affects history durability and disk usage"})
 		case "max_file_mb":
 			classifyNumber(p, before[k], after[k], true, "enforced", res)
 		default:

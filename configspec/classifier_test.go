@@ -228,6 +228,8 @@ func TestClassifyConfigPatchBlocksBypassMatrix(t *testing.T) {
 	}
 	if res := ClassifyConfigPatch(base, map[string]any{"logging": map[string]any{"retention_days": float64(1)}}); res.MaxTier != TierExpand {
 		t.Fatalf("expected logging.retention_days reduction TierExpand, got %+v", res)
+	} else if len(res.Diff) != 1 || res.Diff[0].RestartRequired {
+		t.Fatalf("expected logging.retention_days RestartRequired=false (hot-applied), got %+v", res.Diff)
 	}
 
 	// 7. plugins bypasses: invalid max_tier, non-bool enabled, NaN, empty/null include_tools.
