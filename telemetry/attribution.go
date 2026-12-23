@@ -49,19 +49,31 @@ var attributionCredPrefixes = []string{
 	"gplg1_",
 	"gkey1_",
 	"grft1_",
+	"grftr1_",
 	"ghp_",
 	"gho_",
 	"ghu_",
 	"ghs_",
+	"ghr_",
 	"github_pat_",
+	"glpat-",
 	"gcs_",
 	"sk-",
 	"xoxb-",
 	"xoxp-",
+	"xoxa-",
+	"xoxc-",
+	"xapp-",
 	"aiza",
+	"akia",
+	"asia",
 }
 
-func hasAttributionCredPrefix(lower string) bool {
+func hasAttributionCredPrefix(raw string) bool {
+	if strings.HasPrefix(raw, "eyJ") && strings.Contains(raw, ".") {
+		return true
+	}
+	lower := strings.ToLower(raw)
 	for _, p := range attributionCredPrefixes {
 		if strings.HasPrefix(lower, p) {
 			return true
@@ -78,7 +90,7 @@ func sanitizeAttributionID(raw string) (val, dropReason string) {
 	if len(s) > maxAttributionIDLen {
 		return "", "too_long"
 	}
-	if hasAttributionCredPrefix(strings.ToLower(s)) {
+	if hasAttributionCredPrefix(s) {
 		return "", "token_prefix"
 	}
 	for i := 0; i < len(s); i++ {

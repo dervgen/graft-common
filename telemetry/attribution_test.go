@@ -192,4 +192,110 @@ func TestAttributionLoggerAndRecorder(t *testing.T) {
 	if listMulti.Total != 1 || listMulti.Sessions[0].SessionID != "mcp_transport_1" {
 		t.Fatalf("expected mcp_transport_1 to match secondary sub-agent filter, got %+v", listMulti)
 	}
+
+	// End session without attribution in ctx -> still inherits defaultAttr saved at session_start.
+	rec.RecordSessionEnd(context.Background(), "mcp_transport_1", "client_delete", false)
+
+	// Stateless call (empty transport SessionID) with explicit ClientSessionID must appear in ListSessions, Summary, Audit, and ExportEval.
+	rec.RecordMCPRPC(ContextWithAttribution(context.Background(), Attribution{
+		ClientSessionID: "conv_stateless",
+		SubAgentRole:    "explorer",
+		Source:          AttributionHeader,
+	}), MCPRPCEvent{Method: "tools/list", Status: "ok"})
+	rec.RecordToolTurn(ContextWithAttribution(context.Background(), Attribution{
+		ClientSessionID: "conv_stateless",
+		SubAgentID:      "sa_stateless",
+		SubAgentRole:    "explorer",
+		Source:          AttributionHeader,
+	}), ToolTurnInput{
+		SessionID:        "",
+		PrincipalSubject: "oauth:user2",
+		ClientName:       "sdk-client",
+		ToolName:         "list_files",
+		Outcome:          "ok",
+		ErrorCode:        "E_OK",
+		Workspace:        WorkspaceSnapshot{ID: "ws_3", Repo: "stateless-repo"},
+	})
+	rec.RecordOutcome(ContextWithAttribution(context.Background(), Attribution{
+		ClientSessionID: "conv_stateless",
+		Source:          AttributionHeader,
+	}), WorkspaceOutcomeEvent{
+		WorkspaceID:   "ws_3",
+		OutcomeAction: "pull_apply",
+	})
+	if err := rec.Flush(context.Background()); err != nil {
+		t.Fatalf("Flush stateless: %v", err)
+	}
+
+	tl1, ok, err := rec.GetSessionTimeline("mcp_transport_1")
+	if err != nil || !ok {
+		t.Fatalf("GetSessionTimeline mcp_transport_1 ok=%v err=%v", ok, err)
+	}
+	var sawEndWithAttr bool
+	for _, raw := range tl1.Events {
+		var se SessionEvent
+		if json.Unmarshal(raw, &se) == nil && se.EventType == EventSessionEnd {
+			if se.ClientSessionID == "conv_main_1" && se.ParentSessionID == "conv_root" &&
+				se.SubAgentID == "sa_1" && se.SubAgentRole == "planner" && se.AttributionSource == "meta" {
+				sawEndWithAttr = true
+			}
+		}
+	}
+	if !sawEndWithAttr {
+		t.Fatalf("expected session_end event to preserve default attribution from session_start")
+	}
+
+	sl, err := rec.ListSessions(SessionFilter{ClientSessionID: "conv_stateless"})
+	if err != nil {
+		t.Fatalf("ListSessions stateless: %v", err)
+	}
+	if sl.Total != 1 || sl.Sessions[0].SessionID != "" || sl.Sessions[0].ClientSessionID != "conv_stateless" {
+		t.Fatalf("expected stateless session entry preserved, got %+v", sl)
+	}
+
+	sum, err := rec.Summary(24*time.Hour, "stateless-repo")
+	if err != nil || sum.ToolCallsTotal != 1 || sum.SessionsTotal != 1 {
+		t.Fatalf("expected stateless call counted in Summary, got sum=%+v err=%v", sum, err)
+	}
+
+	aud, err := rec.Audit(AuditFilter{Since: 24 * time.Hour, ClientSessionID: "conv_stateless", SubAgentRole: "EXPLORER"})
+	if err != nil || aud.TotalToolCalls != 1 {
+		t.Fatalf("expected AuditFilter by client_session_id+role to match 1 turn, got %+v err=%v", aud, err)
+	}
+
+	var evalBuf bytes.Buffer
+	exported, err := rec.ExportEvalFiltered(24*time.Hour, "", "ws_3", "stateless-repo", "eval", &evalBuf)
+	if err != nil || exported != 1 {
+		t.Fatalf("expected 1 stateless eval trajectory exported, got n=%d err=%v", exported, err)
+	}
+	var traj EvalTrajectory
+	if err := json.Unmarshal(evalBuf.Bytes(), &traj); err != nil {
+		t.Fatalf("decode EvalTrajectory: %v", err)
+	}
+	if traj.SessionID != "" || traj.ClientSessionID != "conv_stateless" || len(traj.Outcomes) != 1 {
+		t.Fatalf("unexpected stateless EvalTrajectory: %+v", traj)
+	}
+}
+
+func TestSanitizeAttributionExtendedCredPrefixes(t *testing.T) {
+	cases := []string{
+		"glpat-abcdef1234567890",
+		"ghr_1234567890abcdef",
+		"grftr1_abcdef123456",
+		"AKIAIOSFODNN7EXAMPLE",
+		"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig",
+		"xoxc-123456-abcdef",
+		"xapp-1-abc-def",
+	}
+	for _, tok := range cases {
+		got, dropped := SanitizeAttribution(Attribution{ClientSessionID: tok}, AttributionArg)
+		if !got.IsEmpty() || len(dropped) != 1 || dropped[0] != "token_prefix" {
+			t.Fatalf("token %q was not rejected as token_prefix: got=%+v dropped=%v", tok, got, dropped)
+		}
+	}
+	// Normal ID starting with "eyj" (lowercase, no dot) should NOT be falsely flagged.
+	okAttr, dropped := SanitizeAttribution(Attribution{ClientSessionID: "eyjob_42"}, AttributionMeta)
+	if okAttr.ClientSessionID != "eyjob_42" || len(dropped) != 0 {
+		t.Fatalf("expected eyjob_42 allowed, got %+v dropped=%v", okAttr, dropped)
+	}
 }
