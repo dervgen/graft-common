@@ -8,8 +8,8 @@ import (
 
 func TestDefaultCatalogAndAnnotations(t *testing.T) {
 	all := DefaultCatalog()
-	if len(all) != 25 {
-		t.Fatalf("expected 25 orthogonal tools, got %d", len(all))
+	if len(all) != 26 {
+		t.Fatalf("expected 26 orthogonal tools, got %d", len(all))
 	}
 
 	readOnly := FilterByMode(all, workspace.ModeRead)
@@ -40,8 +40,8 @@ func TestDefaultCatalogAndAnnotations(t *testing.T) {
 	}
 
 	execTools := FilterByMode(all, workspace.ModeExec)
-	if len(execTools) != 25 {
-		t.Fatalf("expected 25 tools in exec mode, got %d", len(execTools))
+	if len(execTools) != 26 {
+		t.Fatalf("expected 26 tools in exec mode, got %d", len(execTools))
 	}
 
 	if _, ok := FindSpec(all, "run_command"); ok {
@@ -51,7 +51,7 @@ func TestDefaultCatalogAndAnnotations(t *testing.T) {
 		"workspace_context", "fork_workspace", "create_workdir", "add_worktree",
 		"remove_worktree", "delete_workdir", "prune_workdirs", "inspect_file",
 		"run_tests", "run_check", "format_code", "build_project",
-		"run_recipe", "manage_deps", "run_custom", "task_status", "task_cancel", "git_manage",
+		"run_recipe", "manage_deps", "run_custom", "task_status", "task_cancel", "git_manage", "package_publish",
 	} {
 		if _, ok := FindSpec(all, name); !ok {
 			t.Fatalf("missing %s tool", name)

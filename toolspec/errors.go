@@ -67,6 +67,8 @@ const (
 	ErrCodeToolchainUnknown       ErrorCode = "E_TOOLCHAIN_UNKNOWN"
 	ErrCodeToolchainInstallDenied ErrorCode = "E_TOOLCHAIN_INSTALL_DENIED"
 	ErrCodeGitActionDenied        ErrorCode = "E_GIT_ACTION_DENIED"
+	ErrCodeMirrorUnreachable      ErrorCode = "E_MIRROR_UNREACHABLE"
+	ErrCodePublishDenied          ErrorCode = "E_PUBLISH_DENIED"
 	ErrCodeInternalPanic          ErrorCode = "E_INTERNAL_PANIC"
 	ErrCodeInternal               ErrorCode = "E_INTERNAL"
 )

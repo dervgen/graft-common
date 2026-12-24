@@ -7,8 +7,8 @@ import (
 
 func TestAllDevSubGroupsInvariants(t *testing.T) {
 	subs := AllDevSubGroups()
-	if len(subs) != 8 {
-		t.Fatalf("len(AllDevSubGroups()) = %d, want 8", len(subs))
+	if len(subs) != 9 {
+		t.Fatalf("len(AllDevSubGroups()) = %d, want 9", len(subs))
 	}
 	seenID := make(map[string]bool, len(subs))
 	seenCat := make(map[CommandCategory]bool, len(subs))
@@ -35,8 +35,8 @@ func TestAllDevSubGroupsInvariants(t *testing.T) {
 
 func TestExpandDevGroupAlias(t *testing.T) {
 	allDev, ok := ExpandDevGroupAlias("DEV")
-	if !ok || len(allDev) != 8 {
-		t.Fatalf("ExpandDevGroupAlias(DEV) = (%v, %v), want 8 sub-groups", allDev, ok)
+	if !ok || len(allDev) != 9 {
+		t.Fatalf("ExpandDevGroupAlias(DEV) = (%v, %v), want 9 sub-groups", allDev, ok)
 	}
 	vcsAlias, ok := ExpandDevGroupAlias(" vcs ")
 	wantVCS := []string{DevSubGroupVCS, DevSubGroupWorkflow}
@@ -53,7 +53,7 @@ func TestExpandDevGroupAlias(t *testing.T) {
 }
 
 func TestNormalizeAndCanonicalCommandCategory(t *testing.T) {
-	for _, raw := range []string{"env", "deps", "build", "test", "quality", "check", "vcs", "workflow", "diag", " BUILD "} {
+	for _, raw := range []string{"env", "deps", "build", "test", "quality", "check", "vcs", "workflow", "release", "diag", " BUILD "} {
 		cat, ok := NormalizeCommandCategory(raw)
 		if !ok {
 			t.Fatalf("NormalizeCommandCategory(%q) returned false", raw)
@@ -64,5 +64,29 @@ func TestNormalizeAndCanonicalCommandCategory(t *testing.T) {
 	}
 	if _, ok := NormalizeCommandCategory("arbitrary"); ok {
 		t.Fatal("expected unknown category to return false")
+	}
+}
+
+func TestCuratedMirrorEcosystemsAndReleaseTargets(t *testing.T) {
+	ecosystems := CuratedMirrorEcosystems()
+	if len(ecosystems) < 7 {
+		t.Fatalf("len(CuratedMirrorEcosystems()) = %d, want >= 7", len(ecosystems))
+	}
+	for _, id := range []string{"go", "npm", "pnpm", "bazel", "github", "docker", "python", "uv", "rust", "cargo"} {
+		spec, ok := FindMirrorEcosystem(id)
+		if !ok || spec.ProbeURL == "" {
+			t.Fatalf("FindMirrorEcosystem(%q) = (%+v, %v), want valid spec", id, spec, ok)
+		}
+	}
+
+	targets := CuratedReleaseTargets()
+	if len(targets) < 8 {
+		t.Fatalf("len(CuratedReleaseTargets()) = %d, want >= 8", len(targets))
+	}
+	for _, id := range []string{"github", "go", "npm", "pnpm", "bcr", "pypi", "crates", "docker"} {
+		spec, ok := FindReleaseTarget(id)
+		if !ok || !spec.RequiresConfirm || !spec.DefaultDryRun {
+			t.Fatalf("FindReleaseTarget(%q) = (%+v, %v), want dry-run + confirm target", id, spec, ok)
+		}
 	}
 }

@@ -3,6 +3,7 @@ package workspace
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,12 +13,27 @@ import (
 // MaxSandboxSensitiveMasks bounds the number of bwrap overlay mount masks per workspace.
 const MaxSandboxSensitiveMasks = 256
 
+// BwrapMaskOptions configures optional safe projection behavior for bwrap sensitive masks.
+type BwrapMaskOptions struct {
+	// SanitizedTempDir, when non-empty, enables safe read-only projection of sanitized
+	// workspace .npmrc files (strictly stripping auth tokens/credentials while preserving
+	// allowlisted project settings like node-linker and shamefully-hoist) as regular files
+	// instead of /dev/null character devices. Caller owns cleanup of SanitizedTempDir.
+	SanitizedTempDir string
+}
+
 // CollectSensitiveBwrapMaskArgs scans wsRoot via os.OpenRoot and returns bwrap
 // mount overlays under mountTarget that mask sensitive files (with /dev/null), sensitive
 // directories (with an isolated empty tmpfs), and nested .git metadata (read-only in primary
 // workspaces, masked in read-only deps). It fails closed on unreadable paths or when the
 // mask cap is exceeded.
 func CollectSensitiveBwrapMaskArgs(wsRoot, mountTarget string, readOnly bool) ([]string, error) {
+	return CollectSensitiveBwrapMaskArgsWithOptions(wsRoot, mountTarget, readOnly, BwrapMaskOptions{})
+}
+
+// CollectSensitiveBwrapMaskArgsWithOptions extends CollectSensitiveBwrapMaskArgs with
+// optional safe projection behavior (such as sanitized read-only .npmrc regular files).
+func CollectSensitiveBwrapMaskArgsWithOptions(wsRoot, mountTarget string, readOnly bool, opts BwrapMaskOptions) ([]string, error) {
 	root, err := os.OpenRoot(wsRoot)
 	if err != nil {
 		return nil, fmt.Errorf("open workspace root for sandbox secret masking: %w", err)
@@ -81,7 +97,15 @@ func CollectSensitiveBwrapMaskArgs(wsRoot, mountTarget string, readOnly bool) ([
 				return fs.SkipDir
 			}
 			if d.Type().IsRegular() {
-				maskArgs = append(maskArgs, "--ro-bind", "/dev/null", target)
+				bindSrc := "/dev/null"
+				if opts.SanitizedTempDir != "" && IsNpmrcFilename(p) {
+					sanitizedPath, sErr := materializeSanitizedNpmrc(root, p, opts.SanitizedTempDir, count)
+					if sErr != nil {
+						return fmt.Errorf("sanitize workspace .npmrc %q for sandbox mount: %w", p, sErr)
+					}
+					bindSrc = sanitizedPath
+				}
+				maskArgs = append(maskArgs, "--ro-bind", bindSrc, target)
 				count++
 			}
 			return nil
@@ -92,4 +116,25 @@ func CollectSensitiveBwrapMaskArgs(wsRoot, mountTarget string, readOnly bool) ([
 		return nil, walkErr
 	}
 	return maskArgs, nil
+}
+
+func materializeSanitizedNpmrc(root *os.Root, relPath, tempDir string, idx int) (string, error) {
+	f, err := root.Open(relPath)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(f, maxSanitizedNpmrcBytes+1))
+	if err != nil {
+		return "", err
+	}
+	if len(raw) > maxSanitizedNpmrcBytes {
+		raw = raw[:maxSanitizedNpmrcBytes]
+	}
+	sanitized, _ := SanitizeNpmrcContent(raw)
+	outPath := filepath.Join(tempDir, fmt.Sprintf("sanitized-npmrc-%d", idx))
+	if err := os.WriteFile(outPath, sanitized, 0o444); err != nil {
+		return "", err
+	}
+	return outPath, nil
 }

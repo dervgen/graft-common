@@ -77,23 +77,23 @@ func TestClassifyOutcomeAndDenialReason(t *testing.T) {
 }
 
 func TestCatalogBuilders(t *testing.T) {
-	if got := len(Catalog(false)); got != 25 {
-		t.Fatalf("Catalog(false) len = %d, want 25", got)
+	if got := len(Catalog(false)); got != 26 {
+		t.Fatalf("Catalog(false) len = %d, want 26", got)
 	}
-	if got := len(Catalog(true)); got != 39 {
-		t.Fatalf("Catalog(true) len = %d, want 39", got)
+	if got := len(Catalog(true)); got != 40 {
+		t.Fatalf("Catalog(true) len = %d, want 40", got)
 	}
-	if got := len(CatalogWithOptions(true, true)); got != 41 {
-		t.Fatalf("CatalogWithOptions(true,true) len = %d, want 41", got)
+	if got := len(CatalogWithOptions(true, true)); got != 42 {
+		t.Fatalf("CatalogWithOptions(true,true) len = %d, want 42", got)
 	}
-	if got := len(CatalogWithAllOptions(true, true, true, true)); got != 47 {
-		t.Fatalf("CatalogWithAllOptions len = %d, want 47", got)
+	if got := len(CatalogWithAllOptions(true, true, true, true)); got != 48 {
+		t.Fatalf("CatalogWithAllOptions len = %d, want 48", got)
 	}
 	full := CatalogWithCapabilityOptions(CapabilityPolicy{
 		AllowMCPFork: true, AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true, AllowMCPFleet: true,
 	})
-	if len(full) != 50 {
-		t.Fatalf("full default catalog len = %d, want 50", len(full))
+	if len(full) != 51 {
+		t.Fatalf("full default catalog len = %d, want 51", len(full))
 	}
 	if _, ok := FindSpec(full, "run_command"); ok {
 		t.Fatal("default full catalog must not expose run_command")
@@ -101,8 +101,8 @@ func TestCatalogBuilders(t *testing.T) {
 	withLegacy := CatalogWithCapabilityOptions(CapabilityPolicy{
 		AllowMCPFork: true, AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true, AllowMCPFleet: true, AllowLegacyRunCommand: true,
 	})
-	if len(withLegacy) != 53 {
-		t.Fatalf("full catalog with legacy aliases len = %d, want 53", len(withLegacy))
+	if len(withLegacy) != 54 {
+		t.Fatalf("full catalog with legacy aliases len = %d, want 54", len(withLegacy))
 	}
 	for _, leg := range []string{"run_command", "ssh_exec", "colab_exec"} {
 		if _, ok := FindSpec(withLegacy, leg); !ok {
