@@ -205,14 +205,16 @@ type FieldDiff struct {
 
 // PlanResult summarizes dry-run validation, risk tiering, and merged configuration state.
 type PlanResult struct {
-	Valid                 bool           `json:"valid"`
-	Errors                []string       `json:"errors,omitempty"`
-	SecretBlocked         bool           `json:"secret_blocked,omitempty"`
-	Diff                  []FieldDiff    `json:"diff,omitempty"`
-	MaxTier               RiskTier       `json:"risk_tier"`
-	ApprovalRequired      bool           `json:"approval_required"`
-	RestartRequiredFields []string       `json:"restart_required_fields,omitempty"`
-	Merged                map[string]any `json:"merged,omitempty"`
+	Valid                 bool            `json:"valid"`
+	Errors                []string        `json:"errors,omitempty"`
+	SecretBlocked         bool            `json:"secret_blocked,omitempty"`
+	Diff                  []FieldDiff     `json:"diff,omitempty"`
+	MaxTier               RiskTier        `json:"risk_tier"`
+	ApprovalRequired      bool            `json:"approval_required"`
+	RestartRequiredFields []string        `json:"restart_required_fields,omitempty"`
+	Warnings              []PolicyWarning `json:"warnings,omitempty"`
+	SecretFindings        []SecretFinding `json:"secret_findings,omitempty"`
+	Merged                map[string]any  `json:"merged,omitempty"`
 }
 
 // IsProtectedEnvKey reports whether envName is blocked from plugin env/secret_env injection.
@@ -637,65 +639,9 @@ func mergeRecursive(target, patch any, depth int) (any, error) {
 // ClassifyConfigPatch validates a patch against zero-secret rules, merges it onto base,
 // and assigns Tier 0..3 classifications for every changed field.
 func ClassifyConfigPatch(base, patch map[string]any) PlanResult {
-	res := PlanResult{Valid: true}
-	if patch == nil {
-		res.Valid = false
-		res.Errors = append(res.Errors, "patch must be a JSON object")
-		return res
-	}
-	normPatch, err := normalizeMap(patch)
-	if err != nil {
-		res.Valid = false
-		res.MaxTier = TierImmutable
-		res.Errors = append(res.Errors, err.Error())
-		return res
-	}
-	if err := scanSecretsValue("", normPatch, 0); err != nil {
-		res.Valid = false
-		res.SecretBlocked = errors.Is(err, ErrSecretPolicyBlocked)
-		res.MaxTier = TierImmutable
-		res.Errors = append(res.Errors, err.Error())
-		return res
-	}
-	normBase, err := normalizeMap(base)
-	if err != nil {
-		res.Valid = false
-		res.Errors = append(res.Errors, err.Error())
-		return res
-	}
-	// normBase and normPatch are already deep-copied and normalized.
-	mergedRaw, err := mergeRecursive(normBase, normPatch, 0)
-	if err != nil {
-		res.Valid = false
-		res.Errors = append(res.Errors, err.Error())
-		return res
-	}
-	merged, _ := mergedRaw.(map[string]any)
-	if merged == nil {
-		merged = map[string]any{}
-	}
-	// Re-normalize base snapshot for diff comparison since mergeRecursive mutated normBase in place.
-	origBase, err := normalizeMap(base)
-	if err != nil {
-		res.Valid = false
-		res.Errors = append(res.Errors, err.Error())
-		return res
-	}
-
-	for _, k := range sortedKeys(normPatch) {
-		classifyTopKey(k, origBase[k], merged[k], normPatch[k], &res)
-	}
-	sort.Strings(res.RestartRequiredFields)
-	if res.MaxTier == TierExpand {
-		res.ApprovalRequired = true
-	}
-	if res.MaxTier == TierImmutable {
-		res.Valid = false
-		res.Merged = nil
-		return res
-	}
-	res.Merged = merged
-	return res
+	return ClassifyConfigPatchWithOptions(base, patch, ClassifyOptions{
+		SecretMode: SecretModeBlock,
+	})
 }
 
 func addDiff(res *PlanResult, d FieldDiff) {
