@@ -10,4 +10,5 @@ const (
 	WarnCloudPolicyWeakened        = "W_CLOUD_POLICY_WEAKENED"
 	WarnSensitivePathAccessed      = "W_SENSITIVE_PATH_ACCESSED"
 	WarnProtectedBranchOp          = "W_PROTECTED_BRANCH_OP"
+	WarnResourceLimitDegraded      = "W_RESOURCE_LIMIT_DEGRADED"
 )

@@ -24,9 +24,10 @@ type BwrapMaskOptions struct {
 
 // CollectSensitiveBwrapMaskArgs scans wsRoot via os.OpenRoot and returns bwrap
 // mount overlays under mountTarget that mask sensitive files (with /dev/null), sensitive
-// directories (with an isolated empty tmpfs), and nested .git metadata (read-only in primary
-// workspaces, masked in read-only deps). It fails closed on unreadable paths or when the
-// mask cap is exceeded.
+// directories (with an isolated empty tmpfs), and nested .git metadata (always masked with
+// an isolated empty tmpfs or /dev/null per RFC-0026 so .git/config and host worktree/mirror
+// paths are never exposed inside the sandbox). It fails closed on unreadable paths or when
+// the mask cap is exceeded.
 func CollectSensitiveBwrapMaskArgs(wsRoot, mountTarget string, readOnly bool) ([]string, error) {
 	return CollectSensitiveBwrapMaskArgsWithOptions(wsRoot, mountTarget, readOnly, BwrapMaskOptions{})
 }
@@ -64,21 +65,17 @@ func CollectSensitiveBwrapMaskArgsWithOptions(wsRoot, mountTarget string, readOn
 		if d.Type()&os.ModeSymlink != 0 {
 			return nil
 		}
-		// Nested .git directories/files (e.g. subrepo/.git): mask in readOnly deps, read-only in primary.
+		// Nested .git directories/files (e.g. subrepo/.git): always mask per RFC-0026 so
+		// .git/config and host worktree/mirror paths are never exposed inside the sandbox.
 		if IsGitInternal(p) {
 			if count >= MaxSandboxSensitiveMasks {
 				return fmt.Errorf("workspace exceeds %d sandbox isolation mount masks", MaxSandboxSensitiveMasks)
 			}
 			target := mountTarget + "/" + p
-			if readOnly {
-				if d.IsDir() {
-					maskArgs = append(maskArgs, "--size", "4096", "--tmpfs", target)
-				} else {
-					maskArgs = append(maskArgs, "--ro-bind", "/dev/null", target)
-				}
+			if d.IsDir() {
+				maskArgs = append(maskArgs, "--size", "4096", "--tmpfs", target)
 			} else {
-				hostPath := filepath.Join(wsRoot, filepath.FromSlash(p))
-				maskArgs = append(maskArgs, "--ro-bind", hostPath, target)
+				maskArgs = append(maskArgs, "--ro-bind", "/dev/null", target)
 			}
 			count++
 			if d.IsDir() {
