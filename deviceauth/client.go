@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/dervgen/graft-common/clock"
 )
 
 const (
@@ -88,6 +90,7 @@ type PollOptions struct {
 	Interval  time.Duration
 	ExpiresIn time.Duration
 	OnPending func()
+	Clock     clock.Clock
 }
 
 // Client executes RFC 8628 device-code HTTP calls without following redirects.
@@ -205,9 +208,12 @@ func (c *Client) DoJSON(ctx context.Context, method, targetURL, bearer string, b
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
 		return fmt.Errorf("deviceauth: read %s %s: %w", method, targetURL, err)
+	}
+	if len(data) > maxResponseBytes {
+		return fmt.Errorf("deviceauth: response from %s %s exceeds %d byte limit", method, targetURL, maxResponseBytes)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return ParseAPIError(resp.StatusCode, data)
@@ -241,6 +247,10 @@ func (c *Client) PollOnce(ctx context.Context, tokenEndpoint, deviceCode string)
 
 // Poll repeatedly calls PollOnce until approved, denied, expired, or ctx is canceled.
 func (c *Client) Poll(ctx context.Context, tokenEndpoint, deviceCode string, opts PollOptions) (TokenResponse, error) {
+	clk := opts.Clock
+	if clk == nil {
+		clk = clock.Real()
+	}
 	interval := opts.Interval
 	if interval <= 0 {
 		interval = DefaultPollInterval
@@ -248,14 +258,14 @@ func (c *Client) Poll(ctx context.Context, tokenEndpoint, deviceCode string, opt
 	var deadline time.Time
 	hasDeadline := opts.ExpiresIn > 0
 	if hasDeadline {
-		deadline = time.Now().Add(opts.ExpiresIn)
+		deadline = clk.Now().Add(opts.ExpiresIn)
 	}
 
 	for {
 		if ctx.Err() != nil {
 			return TokenResponse{}, ctx.Err()
 		}
-		if hasDeadline && !time.Now().Before(deadline) {
+		if hasDeadline && !clk.Now().Before(deadline) {
 			return TokenResponse{}, ErrExpired
 		}
 		tok, err := c.PollOnce(ctx, tokenEndpoint, deviceCode)
@@ -281,7 +291,7 @@ func (c *Client) Poll(ctx context.Context, tokenEndpoint, deviceCode string, opt
 
 		wait := interval
 		if hasDeadline {
-			rem := time.Until(deadline)
+			rem := deadline.Sub(clk.Now())
 			if rem <= 0 {
 				return TokenResponse{}, ErrExpired
 			}
@@ -289,12 +299,12 @@ func (c *Client) Poll(ctx context.Context, tokenEndpoint, deviceCode string, opt
 				wait = rem
 			}
 		}
-		timer := time.NewTimer(wait)
+		timer := clk.NewTimer(wait)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return TokenResponse{}, ctx.Err()
-		case <-timer.C:
+		case <-timer.C():
 		}
 	}
 }

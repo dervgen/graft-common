@@ -454,7 +454,7 @@ func DefaultCatalog() []ToolSpec {
 				"properties": map[string]any{
 					"workspace_id":     wsProp,
 					"runner":           map[string]any{"type": "string", "enum": []string{"auto", "go", "pytest", "vitest", "jest", "mocha", "pnpm", "npm", "yarn", "bun", "turbo", "cargo", "ctest", "bazel", "bazelisk", "dotnet", "gradle", "maven", "rspec", "phpunit", "dart", "flutter", "swift", "zig", "mix"}, "description": "Test runner (default 'auto' from detected project manifests; supports pnpm/npm/yarn/bun/turbo monorepo runners)."},
-					"package_filter":   map[string]any{"type": "string", "description": "Optional monorepo workspace/package selector (e.g. '@dervgen/forgekit-mcp-server' for pnpm --filter, npm --workspace, yarn workspace, cargo -p, or turbo --filter)."},
+					"package_filter":   map[string]any{"type": "string", "description": "Optional monorepo workspace/package selector (e.g. '@scope/pkg' for pnpm --filter, npm --workspace, yarn workspace, cargo -p, or turbo --filter)."},
 					"targets":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional package, file, or Bazel/Cargo test targets (e.g. [\"./...\"] or [\"//tests:test_core\"])."},
 					"filter":           map[string]any{"type": "string", "description": "Optional test name pattern or keyword filter (e.g. -run, -k, -t, --test_filter)."},
 					"race":             map[string]any{"type": "boolean", "description": "Enable race detector when supported (e.g. go test -race)."},
@@ -754,7 +754,7 @@ func DefaultCatalog() []ToolSpec {
 					"ecosystem":        map[string]any{"type": "string", "enum": []string{"go", "npm", "pnpm", "bcr", "pypi", "crates", "docker"}, "description": "Target release ecosystem."},
 					"action":           map[string]any{"type": "string", "enum": []string{"preflight", "dry_run", "publish"}, "description": "Release action: preflight (read-only checks), dry_run (default safe build/pack/tag preview), or publish (requires Tier C confirm=true)."},
 					"version":          map[string]any{"type": "string", "description": "Target SemVer version or tag (e.g. 'v1.8.0' or '1.8.0')."},
-					"package_filter":   map[string]any{"type": "string", "description": "Optional monorepo package selector (e.g. '@dervgen/forgekit-mcp-server' for pnpm --filter publish)."},
+					"package_filter":   map[string]any{"type": "string", "description": "Optional monorepo package selector (e.g. '@scope/pkg' for pnpm --filter publish)."},
 					"dist_tag":         map[string]any{"type": "string", "description": "Optional distribution tag (e.g. 'latest', 'next', 'beta') or Docker image tag."},
 					"access":           map[string]any{"type": "string", "enum": []string{"public", "restricted"}, "description": "Optional package visibility for scoped npm/pnpm packages."},
 					"provenance":       map[string]any{"type": "boolean", "description": "Enable OIDC/Sigstore provenance attestation when supported (default true on CI)."},

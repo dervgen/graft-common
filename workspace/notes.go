@@ -252,7 +252,7 @@ const maxWorkspaceNotesFileBytes = 256 * 1024
 func readNotesFileBounded(p string) ([]byte, error) {
 	raw, err := atomicfile.ReadFileNoFollow(p, maxWorkspaceNotesFileBytes)
 	if err != nil {
-		if strings.Contains(err.Error(), "exceeds max size") {
+		if errors.Is(err, atomicfile.ErrFileTooLarge) || strings.Contains(err.Error(), "exceeds max size") {
 			return nil, fmt.Errorf("%w: notes file exceeds 256 KiB limit", ErrNotesInvalid)
 		}
 		return nil, err

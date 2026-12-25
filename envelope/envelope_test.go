@@ -67,7 +67,7 @@ func TestSealOpenRotateAndKeyHelpers(t *testing.T) {
 }
 
 func TestSafeHTTPAndIPGuards(t *testing.T) {
-	for _, blocked := range []string{"127.0.0.1", "10.0.0.1", "169.254.169.254", "100.64.0.6", "fd00:ec2::254", "0.0.0.1"} {
+	for _, blocked := range []string{"127.0.0.1", "10.0.0.1", "169.254.169.254", "100.64.0.2", "fd00:ec2::254", "0.0.0.1"} {
 		if !IsDisallowedDialIP(net.ParseIP(blocked)) {
 			t.Fatalf("expected %s blocked by IsDisallowedDialIP", blocked)
 		}

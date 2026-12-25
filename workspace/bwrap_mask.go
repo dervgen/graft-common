@@ -1,17 +1,42 @@
 package workspace
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 )
 
 // MaxSandboxSensitiveMasks bounds the number of bwrap overlay mount masks per workspace.
 const MaxSandboxSensitiveMasks = 256
+
+var bwrapSizeSupportCache sync.Map // map[string]bool
+
+// BwrapSupportsTmpfsSize reports whether the bubblewrap binary at bwrapPath supports
+// the --size flag (introduced in bubblewrap 0.7.0; Ubuntu 22.04 LTS ships 0.6.1).
+// Results are cached per bwrapPath for the lifetime of the process.
+func BwrapSupportsTmpfsSize(bwrapPath string) bool {
+	key := strings.TrimSpace(bwrapPath)
+	if key == "" {
+		key = "bwrap"
+	}
+	if cached, ok := bwrapSizeSupportCache.Load(key); ok {
+		return cached.(bool)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, key, "--help").CombinedOutput()
+	supported := strings.Contains(string(out), "--size")
+	bwrapSizeSupportCache.Store(key, supported)
+	return supported
+}
 
 // BwrapMaskOptions configures optional safe projection behavior for bwrap sensitive masks.
 type BwrapMaskOptions struct {
@@ -20,6 +45,16 @@ type BwrapMaskOptions struct {
 	// allowlisted project settings like node-linker and shamefully-hoist) as regular files
 	// instead of /dev/null character devices. Caller owns cleanup of SanitizedTempDir.
 	SanitizedTempDir string
+	// OmitTmpfsSize omits "--size 4096" before "--tmpfs" for compatibility with bubblewrap < 0.7.0
+	// (such as bubblewrap 0.6.1 on Ubuntu 22.04 LTS).
+	OmitTmpfsSize bool
+}
+
+func appendTmpfsMaskArgs(args []string, target string, omitSize bool) []string {
+	if omitSize {
+		return append(args, "--tmpfs", target)
+	}
+	return append(args, "--size", "4096", "--tmpfs", target)
 }
 
 // CollectSensitiveBwrapMaskArgs scans wsRoot via os.OpenRoot and returns bwrap
@@ -73,7 +108,7 @@ func CollectSensitiveBwrapMaskArgsWithOptions(wsRoot, mountTarget string, readOn
 			}
 			target := mountTarget + "/" + p
 			if d.IsDir() {
-				maskArgs = append(maskArgs, "--size", "4096", "--tmpfs", target)
+				maskArgs = appendTmpfsMaskArgs(maskArgs, target, opts.OmitTmpfsSize)
 			} else {
 				maskArgs = append(maskArgs, "--ro-bind", "/dev/null", target)
 			}
@@ -89,7 +124,7 @@ func CollectSensitiveBwrapMaskArgsWithOptions(wsRoot, mountTarget string, readOn
 			}
 			target := mountTarget + "/" + p
 			if d.IsDir() {
-				maskArgs = append(maskArgs, "--size", "4096", "--tmpfs", target)
+				maskArgs = appendTmpfsMaskArgs(maskArgs, target, opts.OmitTmpfsSize)
 				count++
 				return fs.SkipDir
 			}

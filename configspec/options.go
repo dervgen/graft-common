@@ -535,7 +535,7 @@ func ClassifyConfigPatchWithOptions(base, patch map[string]any, opts ClassifyOpt
 	for _, k := range sortedKeys(normPatch) {
 		classifyTopKey(k, origBase[k], merged[k], normPatch[k], &res)
 	}
-	if len(res.SecretFindings) > 0 && len(res.Diff) > 0 {
+	if len(res.Diff) > 0 {
 		for i := range res.Diff {
 			res.Diff[i].Before = redactAnyForDiff(res.Diff[i].Path, res.Diff[i].Before)
 			res.Diff[i].After = redactAnyForDiff(res.Diff[i].Path, res.Diff[i].After)

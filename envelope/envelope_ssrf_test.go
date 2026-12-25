@@ -1,6 +1,8 @@
 package envelope
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -30,7 +32,7 @@ func TestIsDisallowedDialIPComprehensive(t *testing.T) {
 		"fd00:ec2::254",
 		"::ffff:127.0.0.1",
 		"::ffff:169.254.169.254",
-		"::ffff:100.64.0.6",
+		"::ffff:100.64.0.2",
 		"64:ff9b::127.0.0.1",
 		"64:ff9b:1::1",
 		"::127.0.0.1",
@@ -83,9 +85,21 @@ func TestOpenEnvelopeRejectsTamperedCiphertext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tampered := append([]byte(nil), sealed...)
-	tampered[len(tampered)-1] ^= 0xff
+	var env Envelope
+	if err := json.Unmarshal(sealed, &env); err != nil {
+		t.Fatalf("unmarshal envelope: %v", err)
+	}
+	ctBytes, err := base64.StdEncoding.DecodeString(env.Ciphertext)
+	if err != nil || len(ctBytes) == 0 {
+		t.Fatalf("decode ciphertext: len=%d err=%v", len(ctBytes), err)
+	}
+	ctBytes[0] ^= 0xff
+	env.Ciphertext = base64.StdEncoding.EncodeToString(ctBytes)
+	tampered, err := json.Marshal(env)
+	if err != nil {
+		t.Fatalf("marshal tampered envelope: %v", err)
+	}
 	if _, err := OpenEnvelope(key, "domain-a", tampered); err == nil {
-		t.Fatal("expected OpenEnvelope to reject tampered ciphertext")
+		t.Fatal("expected OpenEnvelope to reject tampered AES-GCM ciphertext")
 	}
 }
