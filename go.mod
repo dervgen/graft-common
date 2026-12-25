@@ -1,3 +1,5 @@
 module github.com/dervgen/graft-common
 
 go 1.27.4
+
+require github.com/dervgen/solum/core v0.1.0

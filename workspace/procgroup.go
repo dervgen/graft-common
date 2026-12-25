@@ -4,7 +4,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/dervgen/graft-common/gitx"
+	"github.com/dervgen/solum/core/gitx"
 )
 
 // ConfigureCommandCancellation delegates to gitx.ConfigureCommandCancellation.
