@@ -75,7 +75,7 @@ func ParseFleetManifest(data []byte, opts FleetManifestOptions) ([]FleetRepo, er
 		rawEntries, err = parseJSONFleetManifest(trimmed)
 	} else {
 		yamlText := extractYAMLBlockIfMarkdown(string(trimmed))
-		rawEntries, err = parseYAMLFleetManifest(yamlText)
+		rawEntries = parseYAMLFleetManifest(yamlText)
 	}
 	if err != nil {
 		return nil, err
@@ -229,7 +229,7 @@ func extractYAMLBlockIfMarkdown(text string) string {
 	return text
 }
 
-func parseYAMLFleetManifest(text string) ([]rawManifestEntry, error) {
+func parseYAMLFleetManifest(text string) []rawManifestEntry {
 	lines := strings.Split(text, "\n")
 	inRepos := false
 	reposIndent := -1
@@ -293,7 +293,7 @@ func parseYAMLFleetManifest(text string) ([]rawManifestEntry, error) {
 		}
 	}
 	flush()
-	return out, nil
+	return out
 }
 
 func isYAMLListItem(trimmed string) bool {
