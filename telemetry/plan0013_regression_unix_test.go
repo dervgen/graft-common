@@ -31,7 +31,7 @@ func TestPlan0013_NoFollowRejectsSymlinkFIFOAndLogsGzipWarning(t *testing.T) {
 	if _, err := readJSONLLinesLimited(symPath, 4096, func([]byte) {}); err == nil {
 		t.Fatal("expected readJSONLLinesLimited to reject symlink via O_NOFOLLOW")
 	}
-	if _, _, err := gzipToTemp(symPath); err == nil {
+	if _, err := gzipToTemp(symPath); err == nil {
 		t.Fatal("expected gzipToTemp to reject symlink via O_NOFOLLOW")
 	}
 
@@ -42,7 +42,7 @@ func TestPlan0013_NoFollowRejectsSymlinkFIFOAndLogsGzipWarning(t *testing.T) {
 	if _, err := readJSONLLinesLimited(fifoPath, 4096, func([]byte) {}); err == nil {
 		t.Fatal("expected readJSONLLinesLimited to reject FIFO without blocking")
 	}
-	if _, _, err := gzipToTemp(fifoPath); err == nil {
+	if _, err := gzipToTemp(fifoPath); err == nil {
 		t.Fatal("expected gzipFileAtomic to reject FIFO without blocking")
 	}
 

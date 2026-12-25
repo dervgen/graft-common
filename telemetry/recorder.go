@@ -1409,7 +1409,7 @@ func (r *Recorder) MaintainStorage() {
 	// Phase 2: compress outside maintainMu so readers and writeLoop never stall on gzip I/O.
 	results := make([]compressResult, 0, len(candidates))
 	for _, cand := range candidates {
-		tmpName, _, gzErr := gzipToTemp(cand.srcPath)
+		tmpName, gzErr := gzipToTemp(cand.srcPath)
 		dstPath := cand.dstPath
 		if dstPath == "" {
 			dstPath = cand.srcPath + ".gz"
@@ -1545,17 +1545,16 @@ func streamLabel(stream writeStreamKind) string {
 	}
 }
 
-func gzipToTemp(srcPath string) (string, string, error) {
-	dstPath := srcPath + ".gz"
+func gzipToTemp(srcPath string) (string, error) {
 	in, err := openRegularNoFollow(srcPath)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	defer func() { _ = in.Close() }()
 
 	tmp, err := os.CreateTemp(filepath.Dir(srcPath), ".telemetry-gz-*")
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	tmpName := tmp.Name()
 	cleanup := true
@@ -1569,24 +1568,24 @@ func gzipToTemp(srcPath string) (string, string, error) {
 	if _, err := io.Copy(gz, in); err != nil {
 		_ = gz.Close()
 		_ = tmp.Close()
-		return "", "", err
+		return "", err
 	}
 	if err := gz.Close(); err != nil {
 		_ = tmp.Close()
-		return "", "", err
+		return "", err
 	}
 	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
-		return "", "", err
+		return "", err
 	}
 	if err := tmp.Close(); err != nil {
-		return "", "", err
+		return "", err
 	}
 	if err := os.Chmod(tmpName, 0o600); err != nil {
-		return "", "", err
+		return "", err
 	}
 	cleanup = false
-	return tmpName, dstPath, nil
+	return tmpName, nil
 }
 
 func commitGzipSwap(srcPath, tmpName, dstPath string, origMod time.Time, logger *slog.Logger) (bool, error) {
