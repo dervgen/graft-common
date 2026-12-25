@@ -16,7 +16,7 @@ Zero-dependency (Go stdlib only, `go 1.27.4`) shared foundation packages for [`g
 | `diskfree` | Cross-platform available filesystem byte probing (`AvailableBytes`) using stdlib syscalls only |
 | `envelope` | HKDF-SHA256 + AES-256-GCM credential envelopes, key rotation helpers, and SSRF-hardened HTTP client |
 | `gitx` | Bounded `git` subprocess helpers (`core.hooksPath=/dev/null`), `IsSafeRef`/`IsSafeBranchName` validators, and process-group cleanup |
-| `httpx` | Unified JSON response/error helpers and base-path normalization |
+| `httpx` | Unified JSON response/error helpers, base-path normalization, and SSRF-hardened outbound URL/client validation |
 | `nodelabels` | Kubernetes-style agent label validation, system/hardware label synthesis, legacy flat-label migration, and label selectors |
 | `telemetry` | Secret redaction, structured logging, W3C TraceContext, Prometheus metrics, OTLP span export, HTTP middleware (`HTTPOptions.RouteNormalizer`), and local audit recorder/query store |
 | `toolspec` | Shared MCP tool catalog (51 core tools), RFC-0027 `dev.*` taxonomy, curated toolchain/mirror/release registries, `CapabilityPolicy`, and `ErrorCode` constants (59 codes) |
