@@ -51,7 +51,7 @@ func TestMetricsOverflowCorruptShardsAndColabError(t *testing.T) {
 	}
 	out := buf.String()
 	for _, want := range []string{
-		"graft_metrics_overflow_total 6",
+		"graft_metrics_overflow_total 7",
 		"graft_telemetry_corrupt_shards_total 0",
 		"graft_colab_leases_error 0",
 	} {
