@@ -97,11 +97,28 @@ var protectedGitConfigKeys = map[string]bool{
 	"uploadpack.packobjects": true,
 }
 
-func isProtectedGitConfigKV(kv string) bool {
-	key, _, _ := strings.Cut(strings.TrimSpace(kv), "=")
+var safeDefaultGitConfigKV = map[string]string{
+	"core.hookspath":      "/dev/null",
+	"protocol.file.allow": "never",
+	"protocol.ext.allow":  "never",
+	"core.fsmonitor":      "false",
+	"core.sshcommand":     "/bin/false",
+	"diff.external":       "",
+	"core.attributesfile": "/dev/null",
+	"credential.helper":   "",
+	"core.pager":          "cat",
+}
+
+func isProtectedGitConfigKV(kv string, allowSafeDefault bool) bool {
+	key, val, hasEq := strings.Cut(strings.TrimSpace(kv), "=")
 	key = strings.ToLower(strings.TrimSpace(key))
 	if key == "" {
 		return false
+	}
+	if allowSafeDefault && hasEq {
+		if want, ok := safeDefaultGitConfigKV[key]; ok && strings.TrimSpace(val) == want {
+			return false
+		}
 	}
 	if protectedGitConfigKeys[key] {
 		return true
@@ -124,24 +141,24 @@ func validateGitConfigFlags(flagArgs []string, stopAtSubcommand bool) error {
 		switch {
 		case arg == "-c":
 			if i+1 < len(flagArgs) {
-				if isProtectedGitConfigKV(flagArgs[i+1]) {
+				if isProtectedGitConfigKV(flagArgs[i+1], true) {
 					return fmt.Errorf("gitx: refusing protected git config override %q", flagArgs[i+1])
 				}
 				i++
 			}
 		case strings.HasPrefix(arg, "-c") && len(arg) > 2:
 			kv := strings.TrimPrefix(arg, "-c")
-			if isProtectedGitConfigKV(kv) {
+			if isProtectedGitConfigKV(kv, true) {
 				return fmt.Errorf("gitx: refusing protected git config override %q", kv)
 			}
 		case strings.HasPrefix(arg, "--config-env="):
 			kv := strings.TrimPrefix(arg, "--config-env=")
-			if isProtectedGitConfigKV(kv) {
+			if isProtectedGitConfigKV(kv, false) {
 				return fmt.Errorf("gitx: refusing protected git config override %q", kv)
 			}
 		case arg == "--config-env":
 			if i+1 < len(flagArgs) {
-				if isProtectedGitConfigKV(flagArgs[i+1]) {
+				if isProtectedGitConfigKV(flagArgs[i+1], false) {
 					return fmt.Errorf("gitx: refusing protected git config override %q", flagArgs[i+1])
 				}
 				i++
@@ -195,14 +212,15 @@ func (c *CappedBuffer) Overflowed() bool { return c.overflowed }
 
 // Options configures a single hardened git subprocess execution.
 type Options struct {
-	Dir              string
-	ExtraEnv         []string
-	ConfigArgs       []string
-	Stdin            io.Reader
-	StdoutLimit      int
-	StderrLimit      int
-	CancelOnOverflow bool
-	WaitDelay        time.Duration
+	Dir                    string
+	ExtraEnv               []string
+	ConfigArgs             []string
+	AllowLocalFileProtocol bool
+	Stdin                  io.Reader
+	StdoutLimit            int
+	StderrLimit            int
+	CancelOnOverflow       bool
+	WaitDelay              time.Duration
 }
 
 // Result holds captured stdout/stderr and truncation metadata from Run.
@@ -232,11 +250,19 @@ func Run(ctx context.Context, opts Options, args ...string) (Result, error) {
 
 	// Place SafeBaseArgs AFTER opts.ConfigArgs because git evaluates -c flags left-to-right
 	// (last value wins), ensuring baseline hardening cannot be overridden by ConfigArgs.
-	cfgArgs := make([]string, 0, len(opts.ConfigArgs)+len(SafeBaseArgs())+len(args))
+	// Only an explicit AllowLocalFileProtocol opt-in re-enables local file:// clones.
+	extraCap := len(opts.ConfigArgs) + len(SafeBaseArgs()) + len(args)
+	if opts.AllowLocalFileProtocol {
+		extraCap += 2
+	}
+	cfgArgs := make([]string, 0, extraCap)
 	if len(opts.ConfigArgs) > 0 {
 		cfgArgs = append(cfgArgs, opts.ConfigArgs...)
 	}
 	cfgArgs = append(cfgArgs, SafeBaseArgs()...)
+	if opts.AllowLocalFileProtocol {
+		cfgArgs = append(cfgArgs, "-c", "protocol.file.allow=always")
+	}
 	fullArgs := append(cfgArgs, args...)
 
 	cmd := exec.CommandContext(runCtx, "git", fullArgs...)
