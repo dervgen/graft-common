@@ -103,3 +103,44 @@ func TestOpenEnvelopeRejectsTamperedCiphertext(t *testing.T) {
 		t.Fatal("expected OpenEnvelope to reject tampered AES-GCM ciphertext")
 	}
 }
+
+func TestValidateSafeHostBracketedIPv6AndMalformedBrackets(t *testing.T) {
+	blocked := []string{
+		"[::1]",
+		" [::1] ",
+		"[fd00:ec2::254]",
+		"[fe80::1]",
+		"[fc00::1]",
+		"[::ffff:127.0.0.1]",
+		"[::ffff:169.254.169.254]",
+		"[64:ff9b::127.0.0.1]",
+		"[::1%eth0]",
+		"[]",
+		"[::1",
+		"::1]",
+		"[[::1]]",
+		"[::1].",
+		"[127.0.0.1]",
+		"[1.1.1.1]",
+		"[example.com]",
+		"example[.com",
+		"example].com",
+	}
+	for _, host := range blocked {
+		if err := ValidateSafeHost(host); err == nil {
+			t.Errorf("expected ValidateSafeHost(%q) to reject host, got nil", host)
+		}
+	}
+
+	allowed := []string{
+		"[2606:4700:4700::1111]",
+		"2606:4700:4700::1111",
+		"1.1.1.1",
+		"example.com",
+	}
+	for _, host := range allowed {
+		if err := ValidateSafeHost(host); err != nil {
+			t.Errorf("expected ValidateSafeHost(%q) to succeed, got %v", host, err)
+		}
+	}
+}

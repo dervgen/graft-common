@@ -129,18 +129,35 @@ func isProtectedGitConfigKV(kv string, allowSafeDefault bool) bool {
 	return false
 }
 
-func validateGitConfigFlags(flagArgs []string, stopAtSubcommand bool) error {
+var gitValueTakingFlags = map[string]bool{
+	"-C":             true,
+	"--git-dir":      true,
+	"--work-tree":    true,
+	"--namespace":    true,
+	"--super-prefix": true,
+	"--attr-source":  true,
+	"--list-cmds":    true,
+}
+
+func validateGitConfigFlags(flagArgs []string, stopAtDoubleDash bool) error {
 	for i := 0; i < len(flagArgs); i++ {
 		arg := flagArgs[i]
-		if arg == "--" {
+		if stopAtDoubleDash && arg == "--" {
 			break
 		}
-		if stopAtSubcommand && !strings.HasPrefix(arg, "-") {
-			break
+		if gitValueTakingFlags[arg] {
+			if i+1 < len(flagArgs) && !strings.HasPrefix(flagArgs[i+1], "-") {
+				i++
+			}
+			continue
 		}
 		switch {
+		case arg == "--exec-path" || strings.HasPrefix(arg, "--exec-path="),
+			arg == "--upload-pack" || strings.HasPrefix(arg, "--upload-pack="),
+			arg == "--receive-pack" || strings.HasPrefix(arg, "--receive-pack="):
+			return fmt.Errorf("gitx: refusing dangerous git flag %q", arg)
 		case arg == "-c":
-			if i+1 < len(flagArgs) {
+			if i+1 < len(flagArgs) && !strings.HasPrefix(flagArgs[i+1], "-") {
 				if isProtectedGitConfigKV(flagArgs[i+1], true) {
 					return fmt.Errorf("gitx: refusing protected git config override %q", flagArgs[i+1])
 				}
@@ -151,13 +168,25 @@ func validateGitConfigFlags(flagArgs []string, stopAtSubcommand bool) error {
 			if isProtectedGitConfigKV(kv, true) {
 				return fmt.Errorf("gitx: refusing protected git config override %q", kv)
 			}
+		case arg == "--config":
+			if i+1 < len(flagArgs) && !strings.HasPrefix(flagArgs[i+1], "-") {
+				if isProtectedGitConfigKV(flagArgs[i+1], true) {
+					return fmt.Errorf("gitx: refusing protected git config override %q", flagArgs[i+1])
+				}
+				i++
+			}
+		case strings.HasPrefix(arg, "--config="):
+			kv := strings.TrimPrefix(arg, "--config=")
+			if isProtectedGitConfigKV(kv, true) {
+				return fmt.Errorf("gitx: refusing protected git config override %q", kv)
+			}
 		case strings.HasPrefix(arg, "--config-env="):
 			kv := strings.TrimPrefix(arg, "--config-env=")
 			if isProtectedGitConfigKV(kv, false) {
 				return fmt.Errorf("gitx: refusing protected git config override %q", kv)
 			}
 		case arg == "--config-env":
-			if i+1 < len(flagArgs) {
+			if i+1 < len(flagArgs) && !strings.HasPrefix(flagArgs[i+1], "-") {
 				if isProtectedGitConfigKV(flagArgs[i+1], false) {
 					return fmt.Errorf("gitx: refusing protected git config override %q", flagArgs[i+1])
 				}

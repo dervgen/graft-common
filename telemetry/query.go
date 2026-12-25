@@ -870,24 +870,41 @@ func (r *Recorder) loadDataset(cutoff time.Time) (*parsedDataset, error) {
 			}
 			return col.turns[i].SessionSeq < col.turns[j].SessionSeq
 		})
-		sort.SliceStable(col.events, func(i, j int) bool {
-			var a, b struct {
-				TS         time.Time `json:"ts"`
-				SessionSeq uint64    `json:"session_seq"`
+		if len(col.events) > 1 {
+			type stampedEvent struct {
+				ts         time.Time
+				sessionSeq uint64
+				raw        json.RawMessage
 			}
-			_ = json.Unmarshal(col.events[i], &a)
-			_ = json.Unmarshal(col.events[j], &b)
-			if !a.TS.Equal(b.TS) {
-				if a.TS.IsZero() {
-					return false
+			stamped := make([]stampedEvent, len(col.events))
+			for i, raw := range col.events {
+				var probe struct {
+					TS         time.Time `json:"ts"`
+					SessionSeq uint64    `json:"session_seq"`
 				}
-				if b.TS.IsZero() {
-					return true
+				_ = json.Unmarshal(raw, &probe)
+				stamped[i] = stampedEvent{
+					ts:         probe.TS,
+					sessionSeq: probe.SessionSeq,
+					raw:        raw,
 				}
-				return a.TS.Before(b.TS)
 			}
-			return a.SessionSeq < b.SessionSeq
-		})
+			sort.SliceStable(stamped, func(i, j int) bool {
+				if !stamped[i].ts.Equal(stamped[j].ts) {
+					if stamped[i].ts.IsZero() {
+						return false
+					}
+					if stamped[j].ts.IsZero() {
+						return true
+					}
+					return stamped[i].ts.Before(stamped[j].ts)
+				}
+				return stamped[i].sessionSeq < stamped[j].sessionSeq
+			})
+			for i := range stamped {
+				col.events[i] = stamped[i].raw
+			}
+		}
 	}
 	sort.SliceStable(ds.outcomes, func(i, j int) bool {
 		return ds.outcomes[i].TS.Before(ds.outcomes[j].TS)

@@ -92,6 +92,12 @@ var sensitiveMapKeys = []string{
 	"idtoken",
 	"clientsecret",
 	"apikey",
+	"xapikey",
+	"privatetoken",
+	"devicecode",
+	"authkey",
+	"databaseurl",
+	"connectionstring",
 	"privatekey",
 	"codeverifier",
 	"masterkey",
@@ -192,6 +198,17 @@ func (r *Redactor) RegisterSecret(secret string) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// Skip dynamic FIFO insertion when every variant is already permanently covered by pinned secrets.
+	allPinned := true
+	for _, cand := range candidates {
+		if !slices.Contains(r.pinned, cand) {
+			allPinned = false
+			break
+		}
+	}
+	if allPinned {
+		return
+	}
 	// Refresh recency if already registered as a dynamic secret.
 	for i, g := range r.groups {
 		if g.key == key {

@@ -96,6 +96,27 @@ func ValidateSafeHost(host string) error {
 	if strings.Contains(h, "%") {
 		return fmt.Errorf("scoped IPv6 zone identifier %q is forbidden", host)
 	}
+	if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
+		inner := h[1 : len(h)-1]
+		if inner == "" || strings.ContainsAny(inner, "[]") {
+			return fmt.Errorf("invalid bracketed host %q", host)
+		}
+		addr, err := netip.ParseAddr(inner)
+		if err != nil || !addr.Is6() {
+			return fmt.Errorf("invalid bracketed IPv6 host %q", host)
+		}
+		if addr.Zone() != "" {
+			return fmt.Errorf("scoped IPv6 zone identifier %q is forbidden", host)
+		}
+		ip := net.IP(addr.AsSlice())
+		if IsDisallowedDialIP(ip) {
+			return fmt.Errorf("refusing restricted IP address %s", ip.String())
+		}
+		return nil
+	}
+	if strings.ContainsAny(h, "[]") {
+		return fmt.Errorf("invalid host %q", host)
+	}
 	lowerHost := strings.ToLower(strings.TrimSuffix(h, "."))
 	if lowerHost == "" || strings.HasSuffix(lowerHost, ".") || strings.Contains(lowerHost, "..") {
 		return fmt.Errorf("invalid host %q", host)

@@ -18,14 +18,19 @@ import (
 const (
 	// maxMetricSeries caps distinct label combinations per metric vector to prevent cardinality OOM.
 	maxMetricSeries = 1024
-	overflowLabel   = "_overflow"
+	// maxOverflowServices caps distinct preserved "service" overflow buckets per metric vector
+	// so unbounded dynamic service labels cannot bypass maxMetricSeries.
+	maxOverflowServices = 16
+	overflowLabel       = "_overflow"
 )
 
-func overflowLabelValues(labelNames, labelValues []string) []string {
+func overflowLabelValues(labelNames, labelValues []string, preserveService bool) []string {
 	vals := make([]string, len(labelNames))
 	for i := range vals {
-		// Preserve constant service identity so {service="graft"} alerts are never blinded by cardinality overflow.
-		if i == 0 && labelNames[i] == "service" && len(labelValues) > 0 && labelValues[0] != "" {
+		// Preserve constant service identity on multi-label vectors so {service="graft"} alerts
+		// are not blinded by cardinality overflow in other labels, while folding to _overflow once
+		// preserveService is false (cap reached) or service is the sole label.
+		if preserveService && len(labelNames) > 1 && i == 0 && labelNames[i] == "service" && len(labelValues) > 0 && labelValues[0] != "" {
 			vals[i] = labelValues[0]
 			continue
 		}
@@ -123,12 +128,19 @@ func (c *CounterVec) getOrCreate(labelValues []string) *counterSeries {
 				if c.onOverflow != nil {
 					c.onOverflow()
 				}
-				ovVals := overflowLabelValues(c.labels, labelValues)
+				ovVals := overflowLabelValues(c.labels, labelValues, true)
 				ovKey := seriesKey(ovVals)
 				s, ok = c.series[ovKey]
 				if !ok {
-					s = &counterSeries{vals: ovVals}
-					c.series[ovKey] = s
+					if len(c.series) >= maxMetricSeries+maxOverflowServices {
+						ovVals = overflowLabelValues(c.labels, labelValues, false)
+						ovKey = seriesKey(ovVals)
+						s, ok = c.series[ovKey]
+					}
+					if !ok {
+						s = &counterSeries{vals: ovVals}
+						c.series[ovKey] = s
+					}
 				}
 			} else {
 				s = &counterSeries{vals: append([]string(nil), labelValues...)}
@@ -201,12 +213,19 @@ func (g *GaugeVec) getOrCreate(labelValues []string) *gaugeSeries {
 				if g.onOverflow != nil {
 					g.onOverflow()
 				}
-				ovVals := overflowLabelValues(g.labels, labelValues)
+				ovVals := overflowLabelValues(g.labels, labelValues, true)
 				ovKey := seriesKey(ovVals)
 				s, ok = g.series[ovKey]
 				if !ok {
-					s = &gaugeSeries{vals: ovVals}
-					g.series[ovKey] = s
+					if len(g.series) >= maxMetricSeries+maxOverflowServices {
+						ovVals = overflowLabelValues(g.labels, labelValues, false)
+						ovKey = seriesKey(ovVals)
+						s, ok = g.series[ovKey]
+					}
+					if !ok {
+						s = &gaugeSeries{vals: ovVals}
+						g.series[ovKey] = s
+					}
 				}
 			} else {
 				s = &gaugeSeries{vals: append([]string(nil), labelValues...)}
@@ -299,12 +318,19 @@ func (g *FloatGaugeVec) Set(val float64, labelValues ...string) {
 				if g.onOverflow != nil {
 					g.onOverflow()
 				}
-				ovVals := overflowLabelValues(g.labels, labelValues)
+				ovVals := overflowLabelValues(g.labels, labelValues, true)
 				ovKey := seriesKey(ovVals)
 				s, ok = g.series[ovKey]
 				if !ok {
-					s = &floatGaugeSeries{vals: ovVals}
-					g.series[ovKey] = s
+					if len(g.series) >= maxMetricSeries+maxOverflowServices {
+						ovVals = overflowLabelValues(g.labels, labelValues, false)
+						ovKey = seriesKey(ovVals)
+						s, ok = g.series[ovKey]
+					}
+					if !ok {
+						s = &floatGaugeSeries{vals: ovVals}
+						g.series[ovKey] = s
+					}
 				}
 			} else {
 				s = &floatGaugeSeries{vals: append([]string(nil), labelValues...)}
@@ -390,15 +416,22 @@ func (h *HistogramVec) Observe(v float64, labelValues ...string) {
 				if h.onOverflow != nil {
 					h.onOverflow()
 				}
-				ovVals := overflowLabelValues(h.labels, labelValues)
+				ovVals := overflowLabelValues(h.labels, labelValues, true)
 				ovKey := seriesKey(ovVals)
 				s, ok = h.series[ovKey]
 				if !ok {
-					s = &histSeries{
-						vals:    ovVals,
-						buckets: make([]atomic.Uint64, len(h.buckets)),
+					if len(h.series) >= maxMetricSeries+maxOverflowServices {
+						ovVals = overflowLabelValues(h.labels, labelValues, false)
+						ovKey = seriesKey(ovVals)
+						s, ok = h.series[ovKey]
 					}
-					h.series[ovKey] = s
+					if !ok {
+						s = &histSeries{
+							vals:    ovVals,
+							buckets: make([]atomic.Uint64, len(h.buckets)),
+						}
+						h.series[ovKey] = s
+					}
 				}
 			} else {
 				s = &histSeries{
@@ -868,7 +901,9 @@ func NewMetrics() *Metrics {
 		),
 	}
 	// Pre-initialize alertable counter label series at 0 so Prometheus increase() detects the very first event.
-	m.SecurityDenialsTotal.EnsureSeries("oauth_refresh_reuse")
+	for _, reason := range []string{"oauth_refresh_reuse", "audit_record_error"} {
+		m.SecurityDenialsTotal.EnsureSeries(reason)
+	}
 	for _, comp := range []string{
 		"http",
 		"run_tests", "run_check", "format_code", "build_project",
@@ -909,7 +944,11 @@ func NewMetrics() *Metrics {
 	for _, path := range []string{"connect", "push", "pull"} {
 		m.AgentHubPolicySyncTotal.EnsureSeries(path)
 	}
-	for _, kind := range []string{"agent_event", "plugin_event", "call_ack", "call_chunk", "call_result", "call_cancel", "approval_decision"} {
+	for _, kind := range []string{
+		"agent_event", "plugin_event", "call_ack", "call_chunk", "call_result",
+		"call_cancel", "approval_decision", "rtc_signal", "diag_result",
+		"agent_revoke", "plugin_tools_changed", "mcp_session_revoke", "workspace_hint",
+	} {
 		m.AgentHubRelayPublishErrorsTotal.EnsureSeries(kind)
 	}
 	for _, reason := range []string{"invalid_format", "too_long", "token_prefix"} {
