@@ -88,7 +88,7 @@ func AcquireDirLock(lockPath string) (*DirLock, error) {
 		if statErr != nil {
 			return nil, fmt.Errorf("atomicfile: stat lock file %q: %w", lockPath, statErr)
 		}
-		return nil, fmt.Errorf("atomicfile: lock file %q is not a regular file", lockPath)
+		return nil, fmt.Errorf("%w: lock file %q is mode %s", ErrNonRegularFile, lockPath, info.Mode())
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()

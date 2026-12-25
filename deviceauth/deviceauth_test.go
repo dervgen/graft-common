@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/dervgen/graft-common/clock"
 )
 
 func TestGenerateAndValidateCodes(t *testing.T) {
@@ -230,12 +232,25 @@ func TestClientStartPollRevokeAndRedirects(t *testing.T) {
 		t.Fatalf("expected protocol header 2026-12-21, got %q", v)
 	}
 
+	fakeClk := clock.NewFake(time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC))
 	var pendCalls atomic.Int32
+	doneAdv := make(chan struct{})
+	go func() {
+		defer close(doneAdv)
+		for i := 0; i < 2; i++ {
+			if err := fakeClk.AwaitWaiters(ctx, 1); err != nil {
+				return
+			}
+			fakeClk.Advance(10 * time.Second)
+		}
+	}()
 	tok, err := cli.Poll(ctx, srv.URL+"/token", cr.DeviceCode, PollOptions{
 		Interval:  10 * time.Millisecond,
-		ExpiresIn: 15 * time.Second,
+		ExpiresIn: 60 * time.Second,
 		OnPending: func() { pendCalls.Add(1) },
+		Clock:     fakeClk,
 	})
+	<-doneAdv
 	if err != nil {
 		t.Fatalf("Poll failed: %v", err)
 	}

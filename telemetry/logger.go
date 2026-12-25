@@ -86,9 +86,6 @@ func (h *traceContextHandler) WithGroup(name string) slog.Handler {
 }
 
 func (h *traceContextHandler) redactMsg(msg string) string {
-	if h.redactor == nil {
-		return msg
-	}
 	return h.redactor.RedactString(msg)
 }
 
@@ -96,9 +93,6 @@ func (h *traceContextHandler) sanitizeAttr(a slog.Attr) slog.Attr {
 	a.Value = a.Value.Resolve()
 	if IsSensitiveKey(a.Key) {
 		return slog.String(a.Key, redactedMarker)
-	}
-	if h.redactor == nil {
-		return a
 	}
 	switch a.Value.Kind() {
 	case slog.KindString:
@@ -138,6 +132,9 @@ func ParseLogLevel(raw string) slog.Level {
 func NewLogger(cfg LogConfig, out io.Writer, redactor *Redactor, serviceVersion string) *slog.Logger {
 	if out == nil {
 		out = os.Stderr
+	}
+	if redactor == nil {
+		redactor = NewRedactor()
 	}
 	opts := &slog.HandlerOptions{
 		Level:     ParseLogLevel(cfg.Level),

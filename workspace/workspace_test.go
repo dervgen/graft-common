@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -614,8 +615,12 @@ func TestOpenReadAndAtomicWriteBlockInternalSymlinksAndOmitZeroTimes(t *testing.
 		Mode:      ModeRead,
 		CreatedAt: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC),
 	}
-	if ws.LastUsedAt.IsZero() && !ws.ExpiresAt.IsZero() {
-		t.Fatal("expected zero ExpiresAt")
+	raw, err := json.Marshal(ws)
+	if err != nil {
+		t.Fatalf("json.Marshal(ws): %v", err)
+	}
+	if strings.Contains(string(raw), `"last_used_at"`) || strings.Contains(string(raw), `"expires_at"`) {
+		t.Fatalf("expected zero timestamps omitted via omitzero, got %s", raw)
 	}
 }
 

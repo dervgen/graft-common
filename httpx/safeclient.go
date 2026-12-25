@@ -14,47 +14,10 @@ import (
 
 const defaultSafeClientTimeout = 15 * time.Second
 
-// SafeDialContext returns a net.Dialer DialContext wrapper that resolves hostnames and
-// rejects any address matching envelope.IsDisallowedDialIP (loopback, private, link-local,
-// cloud metadata, CGNAT/mesh, broadcast, NAT64, and deprecated IPv6 transition ranges)
-// before opening a TCP/UDP connection, preventing DNS-rebinding SSRF.
+// SafeDialContext delegates to envelope.SafeDialContext so all SSRF-hardened dialers
+// share one canonical IP/DNS-rebinding enforcement implementation.
 func SafeDialContext(base *net.Dialer) func(ctx context.Context, network, addr string) (net.Conn, error) {
-	if base == nil {
-		base = &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}
-	}
-	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(addr)
-		if err != nil {
-			return nil, err
-		}
-		if ip := net.ParseIP(host); ip != nil {
-			if envelope.IsDisallowedDialIP(ip) {
-				return nil, fmt.Errorf("refusing connection to restricted IP %s", ip.String())
-			}
-			return base.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
-		}
-		ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-		if err != nil {
-			return nil, err
-		}
-		if len(ips) == 0 {
-			return nil, fmt.Errorf("no IP addresses resolved for %q", host)
-		}
-		for _, ipAddr := range ips {
-			if envelope.IsDisallowedDialIP(ipAddr.IP) {
-				return nil, fmt.Errorf("refusing connection to restricted IP %s", ipAddr.IP.String())
-			}
-		}
-		var lastErr error
-		for _, ipAddr := range ips {
-			conn, dialErr := base.DialContext(ctx, network, net.JoinHostPort(ipAddr.IP.String(), port))
-			if dialErr == nil {
-				return conn, nil
-			}
-			lastErr = dialErr
-		}
-		return nil, lastErr
-	}
+	return envelope.SafeDialContext(base)
 }
 
 // NewSafeTransport builds an *http.Transport with SSRF-hardened SafeDialContext.
@@ -93,8 +56,9 @@ func NewSafeHTTPClient(timeout time.Duration) *http.Client {
 
 // ValidateSafeHTTPSURL validates an untrusted external HTTPS endpoint URL (such as a custom
 // package registry, mirror, or release upload target). It enforces https scheme, rejects
-// embedded userinfo, control/whitespace characters, localhost/local domains, and any literal
-// IP address blocked by envelope.IsDisallowedDialIP.
+// embedded userinfo, control/whitespace characters, localhost/local/internal domains,
+// scoped IPv6 zone IDs, non-canonical numeric/hex IPv4 literals, and any literal IP address
+// blocked by envelope.IsDisallowedDialIP.
 func ValidateSafeHTTPSURL(raw string) (*url.URL, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -117,14 +81,8 @@ func ValidateSafeHTTPSURL(raw string) (*url.URL, error) {
 	if host == "" {
 		return nil, fmt.Errorf("URL must specify a host")
 	}
-	lowerHost := strings.ToLower(strings.TrimSuffix(host, "."))
-	if lowerHost == "localhost" || strings.HasSuffix(lowerHost, ".localhost") || strings.HasSuffix(lowerHost, ".local") || strings.HasSuffix(lowerHost, ".internal") {
-		return nil, fmt.Errorf("refusing local or internal host %q", host)
-	}
-	if ip := net.ParseIP(host); ip != nil {
-		if envelope.IsDisallowedDialIP(ip) {
-			return nil, fmt.Errorf("refusing restricted IP address %s", ip.String())
-		}
+	if err := envelope.ValidateSafeHost(host); err != nil {
+		return nil, err
 	}
 	return u, nil
 }

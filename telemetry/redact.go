@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -443,6 +444,24 @@ func (r *Redactor) RedactAny(v any) any {
 	case fmt.Stringer:
 		return r.RedactString(val.String())
 	default:
-		return v
+		rv := reflect.ValueOf(v)
+		switch rv.Kind() {
+		case reflect.Bool,
+			reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+			reflect.Float32, reflect.Float64:
+			return v
+		default:
+			if raw, err := json.Marshal(v); err == nil {
+				var generic any
+				if uErr := json.Unmarshal(raw, &generic); uErr == nil && generic != nil {
+					switch generic.(type) {
+					case map[string]any, []any, string:
+						return r.RedactAny(generic)
+					}
+				}
+			}
+			return r.RedactString(fmt.Sprintf("%v", v))
+		}
 	}
 }

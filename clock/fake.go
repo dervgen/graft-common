@@ -201,6 +201,11 @@ func (tm *fakeTimer) Stop() bool {
 		delete(f.timers, tm)
 		f.broadcastLocked()
 	}
+	// Drain any buffered stale tick to match Go 1.23+ time.Timer.Stop semantics.
+	select {
+	case <-tm.ch:
+	default:
+	}
 	f.mu.Unlock()
 	return was
 }
@@ -213,8 +218,12 @@ func (tm *fakeTimer) Reset(d time.Duration) bool {
 		delete(f.timers, tm)
 		tm.active = false
 	}
+	// Drain any buffered stale tick before rescheduling to match Go 1.23+ time.Timer.Reset.
+	select {
+	case <-tm.ch:
+	default:
+	}
 	if d <= 0 {
-		// Replace any stale value only if empty, matching buffered-1 semantics.
 		select {
 		case tm.ch <- f.now:
 		default:

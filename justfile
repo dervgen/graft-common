@@ -26,4 +26,7 @@ test-race:
 ssot-check:
     bash scripts/check-ssot-sync.sh
 
-check: ssot-check fmt-check vet lint test-race
+tokens-check:
+    node design-tokens/gen-tokens.mjs --check
+
+check: ssot-check tokens-check fmt-check vet lint test-race

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -69,7 +70,85 @@ func MinimalEnv(extraEnv []string) []string {
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CONFIG_GLOBAL=/dev/null",
 	}
+	if runtime.GOOS == "windows" {
+		for _, k := range []string{"SYSTEMROOT", "COMSPEC", "TEMP", "TMP"} {
+			if v := os.Getenv(k); v != "" {
+				env = append(env, k+"="+v)
+			}
+		}
+	}
 	return append(env, extraEnv...)
+}
+
+var protectedGitConfigKeys = map[string]bool{
+	"core.hookspath":         true,
+	"core.fsmonitor":         true,
+	"core.sshcommand":        true,
+	"core.attributesfile":    true,
+	"core.pager":             true,
+	"core.askpass":           true,
+	"core.editor":            true,
+	"core.gitproxy":          true,
+	"diff.external":          true,
+	"credential.helper":      true,
+	"protocol.file.allow":    true,
+	"protocol.ext.allow":     true,
+	"protocol.allow":         true,
+	"uploadpack.packobjects": true,
+}
+
+func isProtectedGitConfigKV(kv string) bool {
+	key, _, _ := strings.Cut(strings.TrimSpace(kv), "=")
+	key = strings.ToLower(strings.TrimSpace(key))
+	if key == "" {
+		return false
+	}
+	if protectedGitConfigKeys[key] {
+		return true
+	}
+	if strings.HasPrefix(key, "alias.") || strings.HasPrefix(key, "filter.") || strings.HasPrefix(key, "protocol.") || strings.HasPrefix(key, "credential.") {
+		return true
+	}
+	return false
+}
+
+func validateGitConfigFlags(flagArgs []string, stopAtSubcommand bool) error {
+	for i := 0; i < len(flagArgs); i++ {
+		arg := flagArgs[i]
+		if arg == "--" {
+			break
+		}
+		if stopAtSubcommand && !strings.HasPrefix(arg, "-") {
+			break
+		}
+		switch {
+		case arg == "-c":
+			if i+1 < len(flagArgs) {
+				if isProtectedGitConfigKV(flagArgs[i+1]) {
+					return fmt.Errorf("gitx: refusing protected git config override %q", flagArgs[i+1])
+				}
+				i++
+			}
+		case strings.HasPrefix(arg, "-c") && len(arg) > 2:
+			kv := strings.TrimPrefix(arg, "-c")
+			if isProtectedGitConfigKV(kv) {
+				return fmt.Errorf("gitx: refusing protected git config override %q", kv)
+			}
+		case strings.HasPrefix(arg, "--config-env="):
+			kv := strings.TrimPrefix(arg, "--config-env=")
+			if isProtectedGitConfigKV(kv) {
+				return fmt.Errorf("gitx: refusing protected git config override %q", kv)
+			}
+		case arg == "--config-env":
+			if i+1 < len(flagArgs) {
+				if isProtectedGitConfigKV(flagArgs[i+1]) {
+					return fmt.Errorf("gitx: refusing protected git config override %q", flagArgs[i+1])
+				}
+				i++
+			}
+		}
+	}
+	return nil
 }
 
 // CappedBuffer retains at most Limit bytes (when Limit > 0), discarding excess bytes
@@ -144,11 +223,20 @@ func Run(ctx context.Context, opts Options, args ...string) (Result, error) {
 		defer cancel()
 	}
 
-	// Always prepend SafeBaseArgs so ConfigArgs cannot silently disable baseline hardening.
-	cfgArgs := SafeBaseArgs()
+	if err := validateGitConfigFlags(opts.ConfigArgs, false); err != nil {
+		return Result{}, err
+	}
+	if err := validateGitConfigFlags(args, true); err != nil {
+		return Result{}, err
+	}
+
+	// Place SafeBaseArgs AFTER opts.ConfigArgs because git evaluates -c flags left-to-right
+	// (last value wins), ensuring baseline hardening cannot be overridden by ConfigArgs.
+	cfgArgs := make([]string, 0, len(opts.ConfigArgs)+len(SafeBaseArgs())+len(args))
 	if len(opts.ConfigArgs) > 0 {
 		cfgArgs = append(cfgArgs, opts.ConfigArgs...)
 	}
+	cfgArgs = append(cfgArgs, SafeBaseArgs()...)
 	fullArgs := append(cfgArgs, args...)
 
 	cmd := exec.CommandContext(runCtx, "git", fullArgs...)

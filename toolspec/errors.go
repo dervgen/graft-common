@@ -161,7 +161,8 @@ func OutcomeForErrorCode(code ErrorCode) string {
 	case "", ErrCodeOK:
 		return "ok"
 	case ErrCodeModeDenied, ErrCodePathJail, ErrCodeGitInternal, ErrCodeSensitivePath, ErrCodeCmdAllowlist, ErrCodeCategoryDenied, ErrCodeBaselineImmutable, ErrCodeHeadImmutable, ErrCodeSessionMismatch, ErrCodeProtectedBranch,
-		ErrCodeRemoteConfigDisabled, ErrCodeConfigImmutable, ErrCodeConfigProposalReq, ErrCodeSecretPolicyBlocked:
+		ErrCodeRemoteConfigDisabled, ErrCodeConfigImmutable, ErrCodeConfigProposalReq, ErrCodeSecretPolicyBlocked,
+		ErrCodeToolchainInstallDenied, ErrCodeGitActionDenied, ErrCodePublishDenied:
 		return "denied"
 	default:
 		return "tool_is_error"
@@ -199,6 +200,12 @@ func SecurityDenialReason(code ErrorCode) string {
 		return "config_proposal_required"
 	case ErrCodeSecretPolicyBlocked:
 		return "secret_policy_blocked"
+	case ErrCodeToolchainInstallDenied:
+		return "toolchain_install_denied"
+	case ErrCodeGitActionDenied:
+		return "git_action_denied"
+	case ErrCodePublishDenied:
+		return "publish_denied"
 	default:
 		return ""
 	}
