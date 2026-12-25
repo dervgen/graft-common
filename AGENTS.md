@@ -1,43 +1,37 @@
 # Agent Guidelines — graft-common
 
-> **Project**: `github.com/dervgen/graft-common` — Zero-dependency (Go stdlib only), Apache-2.0 shared foundation module consumed by `dervgen/graft-server` (`graft-console`) and `dervgen/graft-client` (`graft-agent`).
+> **Project**: `github.com/dervgen/graft-common` — Apache-2.0 Graft domain contract module (Go `1.27.4`), depending exclusively on `github.com/dervgen/solum/core` (zero third-party external dependencies), consumed by `dervgen/graft-server` (`graft-console`) and `dervgen/graft-client` (`graft-agent`).
 
 ## 1. Design Philosophy & Hard Boundaries
 
-- **Go Stdlib Only (`go 1.27.4`)**: `go.mod` must have **zero** `require` blocks or external dependencies. Do not introduce third-party Go modules here.
-- **Strictly Layer 0 Shared Primitives**: Never import or reference `graft-server`, `graft-client`, internal control-plane paths, private module names (`github.com/sautille-stroke/*`), or private infrastructure IPs/secrets. Control-plane-specific behavior (such as private route normalization) must stay injected via callbacks/options (e.g., `telemetry.HTTPOptions.RouteNormalizer`).
+- **Domain Contracts on `solum/core` Only (`go 1.27.4`)**: `go.mod` may only require `github.com/dervgen/solum/core` (which itself has zero external dependencies). Never introduce third-party Go modules, database drivers, HTTP frameworks, or heavy SDKs here. Generic OS/crypto/HTTP/clock/redaction primitives belong in `github.com/dervgen/solum/core`.
+- **Strictly Graft Domain Contracts**: Never import or reference `graft-server`, `graft-client`, internal control-plane paths, private module names (`github.com/sautille-stroke/*`), or private infrastructure IPs/secrets. Control-plane-specific behavior (such as private route normalization) must stay injected via callbacks/options (e.g., `metrics.HTTPOptions.RouteNormalizer`).
 - **Apache-2.0 Open-Source Hygiene**: Every file, comment, test fixture, and commit must be safe for public Apache-2.0 distribution. Never commit tokens, private keys, internal IPs, or proprietary test payloads.
-- **Cross-Platform Purity**: Keep core code portable across `linux`, `darwin`, and `windows` (`CGO_ENABLED=0`). Isolate OS-specific syscalls behind build-tagged `*_unix.go`, `*_linux.go`, `*_freebsd.go`, `*_windows.go`, and `*_other.go` files.
+- **Cross-Platform Purity**: Keep core code portable across `linux`, `darwin`, and `windows` (`CGO_ENABLED=0`). Isolate OS-specific syscalls behind build-tagged `*_unix.go`, `*_linux.go`, `*_windows.go`, and `*_other.go` files.
 
-## 2. Package Layout (13 Packages)
+## 2. Package Layout (7 Go Packages + `design-tokens/`)
+
+Generic stdlib primitives (`atomicfile`, `backoff`, `clock`, `deviceauth`, `diskfree`, `envelope`, `gitx`, `httpx`, `redact`) live in [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
 
 | Package | Responsibility | Key Files / Platform Splits |
 |---|---|---|
-| `atomicfile` | `0600` atomic temp-write + fsync + rename, symlink-safe bounded reads (`ReadFileNoFollow`), and `DirLock`/`SyncDir` (`atomicfile_windows.go` uses `LockFileEx`, `FILE_FLAG_OPEN_REPARSE_POINT`, and `FILE_TYPE_DISK`; `atomicfile_other.go` covers `!unix && !windows`) | `atomicfile.go`, `atomicfile_unix.go`, `atomicfile_windows.go`, `atomicfile_windows_test.go`, `atomicfile_other.go` |
-| `backoff` | Overflow-safe exponential backoff with capped symmetric jitter, explicit `Reset()`, and context-aware `Wait()` | `backoff.go`, `backoff_test.go` |
-| `clock` | Minimal `Clock`/`Timer`/`Ticker` abstraction with `Real()` and deterministic `Fake` clock (`Advance`, `Set`, `AwaitWaiters`) | `clock.go`, `fake.go`, `clock_test.go` |
 | `configspec` | Remote agent configuration risk-tier classification (`TierRead`/`TierTighten`/`TierExpand`/`TierImmutable`), RFC 7396 merge patch application, and secret validation/redaction (`SecretModeBlock`/`SecretModeWarn`) | `classifier.go`, `options.go`, `classifier_test.go`, `options_test.go` |
-| `deviceauth` | RFC 8628-style Device Code generation/validation (`XXXX-XXXX`), SHA-256 token digest/constant-time matching, non-loopback HTTPS URL checks, structured `APIError`/`IsFatalAuthError`, redirect-disabled `Client` (`Start`/`PollOnce`/`Poll`/`Revoke`), and `WriteDeviceError` | `code.go`, `errors.go`, `client.go`, `http.go`, `deviceauth_test.go` |
-| `diskfree` | Cross-platform available filesystem byte probing (`AvailableBytes`) using stdlib syscalls only | `diskfree.go`, `diskfree_{unix,freebsd,windows,other}.go` |
-| `envelope` | HKDF-SHA256 + AES-256-GCM credential envelopes, X25519 E2E `SealedBox`, master key decoding/rotation helpers, and SSRF-hardened outbound HTTP client | `envelope.go`, `http.go`, `sealed.go`, `envelope_ssrf_test.go`, `sealed_test.go` |
-| `gitx` | Bounded `git` subprocess helpers disabling hooks (`core.hooksPath=/dev/null`), `IsSafeRef`/`IsSafeBranchName` validators, and process-group cleanup | `gitx.go`, `procgroup_unix.go`, `procgroup_other.go` |
-| `httpx` | Unified JSON response/error envelopes, base-path normalization (`NormalizeBasePath`, `BasePathPrefixes`), and SSRF-hardened HTTPS URL/transport helpers (`ValidateSafeHTTPSURL`, `NewSafeHTTPClient`) | `httpx.go`, `safeclient.go`, `httpx_test.go`, `safeclient_test.go` |
-| `nodelabels` | Kubernetes-style agent label validation, read-only system/hardware label synthesis, legacy flat-label migration, and label selectors (strictly rejecting security `tag:*`) | `labels.go`, `labels_test.go` |
-| `telemetry` | Secret redaction (`Redactor`), structured `slog` helpers, session/sub-agent `Attribution`, W3C TraceContext, Prometheus metrics, OTLP span export, HTTP middleware (`RouteNormalizer`), and local audit recorder/query store | `redact.go`, `logger.go`, `attribution.go`, `metrics.go`, `trace.go`, `http.go`, `audit.go`, `recorder.go`, `query.go`, `open_{unix,windows,other}.go`, `proc_metrics_{linux,other}.go` |
+| `localaudit` | Local JSONL audit recorder and query store (`Recorder`, `Query`, `ReadLines`) with symlink-safe `O_NOFOLLOW` open helpers and `solum/core/redact` secret redaction | `types.go`, `recorder.go`, `query.go`, `audit.go`, `open_{unix,windows,other}.go` |
+| `metrics` | Prometheus metrics registry (`Metrics`, `MaxMetricSeries`), HTTP observability middleware (`HTTPOptions.RouteNormalizer`), and Linux `/proc` process metrics | `metrics.go`, `http.go`, `proc_metrics_{linux,other}.go` |
+| `nodelabels` | Graft-domain wrapper (`graft.somlab.top` system/hardware prefix) over `solum/core/nodelabels` Kubernetes-style label validation and selectors | `labels.go`, `labels_test.go` |
 | `toolspec` | Shared MCP tool catalog (**51 core tools**), RFC-0027 9-subcategory `dev.*` taxonomy, curated toolchain/mirror/release registries, capability policy (`CapabilityPolicy`), sandboxed exec SSOT, policy warnings, and **59 `ErrorCode` constants** (`E_OK` + 58) | `catalog.go`, `dev_taxonomy.go`, `toolchains.go`, `errors.go`, `failure.go`, `sandbox_exec.go`, `warnings.go`, `catalog_contract_test.go` |
+| `trace` | Session/sub-agent `Attribution`, W3C TraceContext, OTLP span export (`SetDroppedReporter` hook), and `slog` helpers backed by `solum/core/redact` | `attribution.go`, `trace.go`, `logger.go`, `trace_test.go`, `logger_hardening_test.go` |
 | `workspace` | Workspace & RFC-0026 Workdir/Worktree models, permission modes (`read`/`write`/`exec`), sensitive-path checks (`IsSensitivePath`), safe `os.OpenRoot`/`O_NOFOLLOW` helpers, `bwrap` masking & `.npmrc` sanitization, conflict detection, and notes/fleet/review stores | `workspace.go`, `workdir.go`, `workspace_paths.go`, `workspace_store.go`, `bwrap_mask.go`, `npmrc_sanitize.go`, `conflicts.go`, `fleet.go`, `fleet_manifest.go`, `notes.go`, `review_ledger.go`, `open_nofollow_{unix,windows,other}.go`, `procgroup.go` |
 
 ## 3. Non-Negotiable Security & Compatibility Invariants
 
-1. **Path & Symlink Safety**: Workspace and audit file helpers must enforce `os.OpenRoot`, `O_NOFOLLOW`, case-insensitive `.git` rejection, and `workspace.IsSensitivePath`. Never weaken sensitive path filters.
-2. **SSRF Defense**: `envelope` HTTP clients must disable inherited proxies where required and block loopback (unless explicitly permitted by caller policy), link-local/metadata (`169.254.0.0/16`, `fd00:ec2::254`), limited broadcast (`255.255.255.255/32`), NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), deprecated/transition IPv6 (`::/96`, `fec0::/10`, `2002::/16`, `2001::/32`), and unsafe redirects.
-3. **Secret Redaction & HTTP Status Fidelity**: `telemetry.Redactor` must keep pinned long-lived secrets separate from FIFO entries and redact runtime secrets, tokens, cookies, auth headers, and `slog.LogValuer` values before persistence or emission. `statusCapturingWriter` must pass through `1xx` informational headers (excluding `101 Switching Protocols`) without locking `wroteHeader`.
-4. **Atomic Persistence & Lock Safety**: Never write credentials or state with truncating `os.WriteFile`; use `atomicfile.WriteFile0600` (temp + fsync + rename + dir sync). `AcquireDirLock` must refuse symlinks (`O_NOFOLLOW` / `ELOOP`) and non-regular files.
-5. **Git Ref/Branch Safety**: Validate untrusted refs and branch names with `gitx.IsSafeRef` / `gitx.IsSafeBranchName` before invoking bounded `git` subprocesses.
-6. **Backward Compatibility & Downstream Parity**:
+1. **Path & Symlink Safety**: Workspace and localaudit file helpers must enforce `os.OpenRoot`, `O_NOFOLLOW`, case-insensitive `.git` rejection, and `workspace.IsSensitivePath`. Never weaken sensitive path filters.
+2. **Secret Redaction & HTTP Status Fidelity**: `trace` and `localaudit` delegate secret redaction to `solum/core/redact.Redactor` (pinned long-lived secrets separate from FIFO entries). `metrics` `statusCapturingWriter` must pass through `1xx` informational headers (excluding `101 Switching Protocols`) without locking `wroteHeader`.
+3. **Atomic Persistence & Git Safety**: Delegate `0600` atomic writes/locks and safe git ref validation to `solum/core/atomicfile` and `solum/core/gitx`.
+4. **Backward Compatibility & Downstream Parity**:
    - Changes to `toolspec/catalog.go` or `toolspec/errors.go` are SSOT changes consumed by both `graft-server` (including `scripts/check-ssot-sync.sh` and `internal/protocol/tools.json`) and `graft-client` (including `protocol/tools.json`, `extensions/graft-web-plugin/shared/tools.js`, and `internal/tools/tools_ssot_test.go`).
-   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`. (Latest release target: `v0.9.1`.)
-7. **Design Token & UI Standards SSOT (`design-tokens/`)**:
+   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`. (Latest release target: `v0.10.0`.)
+5. **Design Token & UI Standards SSOT (`design-tokens/`)**:
    - `design-tokens/tokens.json` (rules in [design-tokens/STANDARDS.md](design-tokens/STANDARDS.md) and usage in [design-tokens/README.md](design-tokens/README.md)) is the cross-repo SSOT for Graft Indigo and SomLab Warm Paper palettes, typography scales, and radii.
    - Never hand-edit `design-tokens/generated/*` or downstream generated files; never hardcode hex colors inside `design-tokens/gen-tokens.mjs`. Any change to `tokens.json` must pass `go test ./design-tokens/...` and be synced via `gen-tokens.mjs --write` / `--check` across `graft-server`, `graft-client`, and `somlab-site`.
 

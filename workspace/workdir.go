@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dervgen/graft-common/atomicfile"
+	"github.com/dervgen/solum/core/atomicfile"
 )
 
 // StorageBackendKind identifies the host-side isolation/materialization strategy
