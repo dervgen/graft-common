@@ -10,6 +10,7 @@ import (
 // (zero root, Tier B) or requires an opt-in OS system package manager (Tier C).
 type ToolchainLayer string
 
+// Canonical ToolchainLayer values.
 const (
 	ToolchainLayerUserSpace ToolchainLayer = "user_space"
 	ToolchainLayerSystemPkg ToolchainLayer = "system_pkg"
@@ -18,14 +19,14 @@ const (
 // ToolchainSpec defines one curated, allowlisted local development software bundle (RFC-0027).
 // Arbitrary package names, custom PPAs/repositories, and shell pipelines are intentionally excluded.
 type ToolchainSpec struct {
+	Packages      map[string][]string `json:"packages,omitempty"`
 	ID            string              `json:"id"`
 	DisplayName   string              `json:"display_name"`
 	Description   string              `json:"description"`
 	Layer         ToolchainLayer      `json:"layer"`
-	RiskTier      string              `json:"risk_tier"` // "B" (user_space) | "C" (system_pkg)
+	RiskTier      string              `json:"risk_tier"`
 	Categories    []CommandCategory   `json:"categories"`
 	ProbeBinaries []string            `json:"probe_binaries"`
-	Packages      map[string][]string `json:"packages,omitempty"` // pkg manager ("apt"|"dnf"|"brew"|"winget") -> allowlisted packages
 	MinDiskMB     int                 `json:"min_disk_mb"`
 }
 
@@ -44,9 +45,9 @@ type ToolchainPlanItem struct {
 
 // ToolchainInstallPlan is the structured output of PlanToolchainInstall.
 type ToolchainInstallPlan struct {
+	HighestRiskTier    string              `json:"highest_risk_tier"`
 	Items              []ToolchainPlanItem `json:"items"`
 	TotalMinDiskMB     int                 `json:"total_min_disk_mb"`
-	HighestRiskTier    string              `json:"highest_risk_tier"`
 	RequiresOOBApprove bool                `json:"requires_oob_approve"`
 }
 

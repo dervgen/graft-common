@@ -103,14 +103,14 @@ var (
 // FailureInfo provides orthogonal, redacted external-dependency and runtime failure diagnostics.
 // Callers must still enforce read-only constraints before retrying even when Retryable is true.
 type FailureInfo struct {
+	RateLimitRemain *int   `json:"rate_limit_remain,omitempty"`
 	Domain          string `json:"domain"`
 	ErrorClass      string `json:"error_class"`
-	HTTPStatus      int    `json:"http_status,omitempty"`
-	Retryable       bool   `json:"retryable"`
-	RetryAfterMS    int64  `json:"retry_after_ms,omitempty"`
-	RateLimitRemain *int   `json:"rate_limit_remain,omitempty"`
 	AgentState      string `json:"agent_state,omitempty"`
 	Hint            string `json:"hint,omitempty"`
+	HTTPStatus      int    `json:"http_status,omitempty"`
+	RetryAfterMS    int64  `json:"retry_after_ms,omitempty"`
+	Retryable       bool   `json:"retryable"`
 }
 
 // CrashFingerprint carries a bounded, path-scrubbed summary of a recovered panic.

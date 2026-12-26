@@ -38,10 +38,8 @@ func TestExpandDevGroupAlias(t *testing.T) {
 	if !ok || len(allDev) != 9 {
 		t.Fatalf("ExpandDevGroupAlias(DEV) = (%v, %v), want 9 sub-groups", allDev, ok)
 	}
-	vcsAlias, ok := ExpandDevGroupAlias(" vcs ")
-	wantVCS := []string{DevSubGroupVCS, DevSubGroupWorkflow}
-	if !ok || !reflect.DeepEqual(vcsAlias, wantVCS) {
-		t.Fatalf("ExpandDevGroupAlias(vcs) = (%v, %v), want (%v, true)", vcsAlias, ok, wantVCS)
+	if _, ok := ExpandDevGroupAlias("vcs"); ok {
+		t.Fatal("expected removed legacy alias vcs to return false")
 	}
 	single, ok := ExpandDevGroupAlias("dev.env")
 	if !ok || !reflect.DeepEqual(single, []string{DevSubGroupEnv}) {

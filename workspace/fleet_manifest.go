@@ -26,15 +26,15 @@ type manifestJSONEntry struct {
 	Layer      string   `json:"layer"`
 	Category   string   `json:"category"`
 	Status     string   `json:"status"`
-	Deprecated bool     `json:"deprecated"`
 	Tags       []string `json:"tags"`
 	Keywords   []string `json:"keywords"`
+	Deprecated bool     `json:"deprecated"`
 }
 
 type rawManifestEntry struct {
 	repo       FleetRepo
-	deprecated bool
 	keywords   []string
+	deprecated bool
 }
 
 func isArchivedOrRetiredStatus(status string, deprecated bool) bool {

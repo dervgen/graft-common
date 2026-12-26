@@ -4,20 +4,20 @@ import "github.com/dervgen/graft-common/workspace"
 
 // ToolAnnotations conveys MCP behavioral hints to Gemini Web.
 type ToolAnnotations struct {
-	Title           string `json:"title,omitempty"`
 	ReadOnlyHint    *bool  `json:"readOnlyHint,omitempty"`
 	DestructiveHint *bool  `json:"destructiveHint,omitempty"`
 	IdempotentHint  *bool  `json:"idempotentHint,omitempty"`
 	OpenWorldHint   *bool  `json:"openWorldHint,omitempty"`
+	Title           string `json:"title,omitempty"`
 }
 
 // ToolSpec describes one MCP tool exposed by graft to Gemini Web.
 type ToolSpec struct {
+	Annotations  ToolAnnotations          `json:"annotations"`
+	InputSchema  map[string]any           `json:"inputSchema"`
 	Name         string                   `json:"name"`
 	Description  string                   `json:"description"`
 	RequiredMode workspace.PermissionMode `json:"-"`
-	Annotations  ToolAnnotations          `json:"annotations"`
-	InputSchema  map[string]any           `json:"inputSchema"`
 }
 
 func boolPtr(v bool) *bool {
@@ -775,19 +775,15 @@ func DefaultCatalog() []ToolSpec {
 
 // CapabilityPolicy holds unified opt-in MCP capability flags with positive Allow* polarity.
 type CapabilityPolicy struct {
-	AllowMCPFork          bool
-	AllowMCPGitHub        bool
-	AllowMCPGitHubRead    *bool
-	AllowMCPGitHubWrite   *bool
-	AllowMCPInitEnv       bool
-	AllowMCPSSH           bool
-	AllowMCPColab         bool
-	AllowMCPFleet         bool
-	AllowLegacyRunCommand bool
+	AllowMCPGitHubRead  *bool
+	AllowMCPGitHubWrite *bool
+	AllowMCPFork        bool
+	AllowMCPGitHub      bool
+	AllowMCPInitEnv     bool
+	AllowMCPSSH         bool
+	AllowMCPColab       bool
+	AllowMCPFleet       bool
 }
-
-// CatalogOptions aliases CapabilityPolicy for backward compatibility with catalog callers.
-type CatalogOptions = CapabilityPolicy
 
 // ResolveGitHub computes effective read and write GitHub MCP permissions.
 func (p CapabilityPolicy) ResolveGitHub() (allowRead, allowWrite bool) {
@@ -807,15 +803,14 @@ func (p CapabilityPolicy) ResolveGitHubForMode(mode workspace.PermissionMode) (a
 func (p CapabilityPolicy) ToMap() map[string]bool {
 	ghRead, ghWrite := p.ResolveGitHub()
 	return map[string]bool{
-		"allow_mcp_fork":           p.AllowMCPFork,
-		"allow_mcp_github":         ghRead || ghWrite,
-		"allow_mcp_github_read":    ghRead,
-		"allow_mcp_github_write":   ghWrite,
-		"allow_mcp_initenv":        p.AllowMCPInitEnv,
-		"allow_mcp_ssh":            p.AllowMCPSSH,
-		"allow_mcp_colab":          p.AllowMCPColab,
-		"allow_mcp_fleet":          p.AllowMCPFleet,
-		"allow_legacy_run_command": p.AllowLegacyRunCommand,
+		"allow_mcp_fork":         p.AllowMCPFork,
+		"allow_mcp_github":       ghRead || ghWrite,
+		"allow_mcp_github_read":  ghRead,
+		"allow_mcp_github_write": ghWrite,
+		"allow_mcp_initenv":      p.AllowMCPInitEnv,
+		"allow_mcp_ssh":          p.AllowMCPSSH,
+		"allow_mcp_colab":        p.AllowMCPColab,
+		"allow_mcp_fleet":        p.AllowMCPFleet,
 	}
 }
 
@@ -833,30 +828,9 @@ func ResolveGitHubCapabilities(allowAll bool, readOverride, writeOverride *bool)
 	return allowRead, allowWrite
 }
 
-// Catalog returns the full tool catalog, optionally including host-side GitHub workflow tools
-// when allowMCPGitHub is explicitly enabled.
-func Catalog(allowMCPGitHub bool) []ToolSpec {
-	return CatalogWithOptions(allowMCPGitHub, false)
-}
-
-// CatalogWithOptions returns the tool catalog with opt-in GitHub and InitEnv host-side tools.
-func CatalogWithOptions(allowMCPGitHub, allowMCPInitEnv bool) []ToolSpec {
-	return CatalogWithAllOptions(allowMCPGitHub, allowMCPInitEnv, false, false)
-}
-
-// CatalogWithAllOptions returns the tool catalog including opt-in GitHub, InitEnv, SSH, and Colab tools.
-func CatalogWithAllOptions(allowMCPGitHub, allowMCPInitEnv, allowMCPSSH, allowMCPColab bool) []ToolSpec {
-	return CatalogWithCapabilityOptions(CatalogOptions{
-		AllowMCPGitHub:  allowMCPGitHub,
-		AllowMCPInitEnv: allowMCPInitEnv,
-		AllowMCPSSH:     allowMCPSSH,
-		AllowMCPColab:   allowMCPColab,
-	})
-}
-
 // CatalogWithCapabilityOptions returns the tool catalog filtered by granular GitHub read/write,
-// InitEnv, SSH, and Colab capability flags.
-func CatalogWithCapabilityOptions(opts CatalogOptions) []ToolSpec {
+// InitEnv, SSH, Colab, and Fleet capability flags.
+func CatalogWithCapabilityOptions(opts CapabilityPolicy) []ToolSpec {
 	base := DefaultCatalog()
 	out := make([]ToolSpec, 0, len(base)+18)
 	out = append(out, base...)
@@ -879,60 +853,7 @@ func CatalogWithCapabilityOptions(opts CatalogOptions) []ToolSpec {
 	if opts.AllowMCPFleet {
 		out = append(out, FleetCatalog()...)
 	}
-	if opts.AllowLegacyRunCommand {
-		out = append(out, LegacyRunCommandCatalog()...)
-		if opts.AllowMCPSSH {
-			out = append(out, LegacySSHExecCatalog()...)
-		}
-		if opts.AllowMCPColab {
-			out = append(out, LegacyColabExecCatalog()...)
-		}
-	}
 	return out
-}
-
-// LegacyRunCommandCatalog returns the deprecated generic run_command tool gated by AllowLegacyRunCommand (default false).
-func LegacyRunCommandCatalog() []ToolSpec {
-	wsProp := map[string]any{
-		"type":        "string",
-		"description": "Opaque workspace / worktree identifier (e.g. wt_pr98).",
-	}
-	return []ToolSpec{
-		{
-			Name:         "run_command",
-			Description:  "[DEPRECATED] Legacy generic command runner; prefer semantic tools (run_tests, run_check, format_code, build_project, run_recipe, manage_deps, run_custom, inspect_file, task_status, task_cancel).",
-			RequiredMode: workspace.ModeExec,
-			Annotations:  destructiveToolAnnotations("Run Command (Legacy)"),
-			InputSchema: map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"workspace_id": wsProp,
-					"action": map[string]any{
-						"type":        "string",
-						"enum":        []string{"run", "status", "kill"},
-						"description": "Execution action: run (default), status (legacy alias for task_status), or kill (legacy alias for task_cancel).",
-					},
-					"argv": map[string]any{
-						"type":        "array",
-						"items":       map[string]any{"type": "string"},
-						"description": "Direct command argv when action='run'.",
-					},
-					"task_id":         map[string]any{"type": "string", "description": "Background task identifier for action='status' or 'kill'."},
-					"wait_seconds":    map[string]any{"type": "integer", "description": "Max seconds to wait synchronously (0..300)."},
-					"timeout_seconds": map[string]any{"type": "integer", "description": "Execution timeout ceiling (default 60, max 300)."},
-					"offset_bytes":    map[string]any{"type": "integer", "description": "Optional byte offset for paging status output."},
-					"max_bytes":       map[string]any{"type": "integer", "description": "Optional page size in bytes (max 32768)."},
-					"ro_deps": map[string]any{
-						"type":        "array",
-						"items":       map[string]any{"type": "string"},
-						"description": "Optional read-only sibling workspace/baseline IDs (max 4).",
-					},
-					"switch_workspace": map[string]any{"type": "boolean", "description": "Explicitly allow switching away from the session's bound workspace."},
-				},
-				"required": []string{"workspace_id"},
-			},
-		},
-	}
 }
 
 // FleetCatalog returns the 3 orthogonal cross-repo review tools (RFC-0009):
@@ -1679,41 +1600,6 @@ func SSHRemoteCatalog() []ToolSpec {
 	}
 }
 
-// LegacySSHExecCatalog returns the deprecated ssh_exec forwarding alias gated by AllowLegacyRunCommand.
-func LegacySSHExecCatalog() []ToolSpec {
-	roDepsProp := map[string]any{
-		"type":        "array",
-		"items":       map[string]any{"type": "string"},
-		"description": "Optional sibling workspace/baseline IDs (max 4) synced read-only alongside workspace_id.",
-	}
-	return []ToolSpec{
-		{
-			Name:         "ssh_exec",
-			Description:  "[DEPRECATED] Legacy alias for ssh_run_task; use ssh_run_task, task_status, and task_cancel instead.",
-			RequiredMode: workspace.ModeExec,
-			Annotations:  destructiveToolAnnotations("Run Test via SSH Target (Legacy)"),
-			InputSchema: map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"target_id":        map[string]any{"type": "string"},
-					"workspace_id":     map[string]any{"type": "string"},
-					"ro_deps":          roDepsProp,
-					"subdir":           map[string]any{"type": "string"},
-					"sync":             map[string]any{"type": "boolean"},
-					"action":           map[string]any{"type": "string", "enum": []string{"run", "status", "kill"}},
-					"argv":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-					"task_id":          map[string]any{"type": "string"},
-					"wait_seconds":     map[string]any{"type": "integer"},
-					"timeout_seconds":  map[string]any{"type": "integer"},
-					"offset_bytes":     map[string]any{"type": "integer"},
-					"max_bytes":        map[string]any{"type": "integer"},
-					"switch_workspace": map[string]any{"type": "boolean"},
-				},
-			},
-		},
-	}
-}
-
 // ColabCatalog returns host-mediated Google Colab runtime lifecycle and test execution tools.
 func ColabCatalog() []ToolSpec {
 	roDepsProp := map[string]any{
@@ -1785,41 +1671,6 @@ func ColabCatalog() []ToolSpec {
 					"lease_id": map[string]any{"type": "string", "description": "Colab lease identifier to stop and release."},
 				},
 				"required": []string{"lease_id"},
-			},
-		},
-	}
-}
-
-// LegacyColabExecCatalog returns the deprecated colab_exec forwarding alias gated by AllowLegacyRunCommand.
-func LegacyColabExecCatalog() []ToolSpec {
-	roDepsProp := map[string]any{
-		"type":        "array",
-		"items":       map[string]any{"type": "string"},
-		"description": "Optional sibling workspace/baseline IDs (max 4) packed read-only alongside workspace_id.",
-	}
-	return []ToolSpec{
-		{
-			Name:         "colab_exec",
-			Description:  "[DEPRECATED] Legacy alias for colab_run_task; use colab_run_task, task_status, and task_cancel instead.",
-			RequiredMode: workspace.ModeExec,
-			Annotations:  destructiveToolAnnotations("Run Test on Colab Lease (Legacy)"),
-			InputSchema: map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"lease_id":         map[string]any{"type": "string"},
-					"workspace_id":     map[string]any{"type": "string"},
-					"ro_deps":          roDepsProp,
-					"subdir":           map[string]any{"type": "string"},
-					"python_env":       map[string]any{"type": "string", "enum": []string{"auto", "venv312", "system"}},
-					"action":           map[string]any{"type": "string", "enum": []string{"run", "status", "kill"}},
-					"argv":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-					"task_id":          map[string]any{"type": "string"},
-					"wait_seconds":     map[string]any{"type": "integer"},
-					"timeout_seconds":  map[string]any{"type": "integer"},
-					"offset_bytes":     map[string]any{"type": "integer"},
-					"max_bytes":        map[string]any{"type": "integer"},
-					"switch_workspace": map[string]any{"type": "boolean"},
-				},
 			},
 		},
 	}

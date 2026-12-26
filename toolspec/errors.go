@@ -11,6 +11,7 @@ import (
 // ErrorCode classifies tool invocation outcomes for observability and LLM self-improvement analytics.
 type ErrorCode string
 
+// Canonical tool invocation ErrorCode values.
 const (
 	ErrCodeOK                     ErrorCode = "E_OK"
 	ErrCodeUnknownTool            ErrorCode = "E_UNKNOWN_TOOL"
@@ -92,23 +93,23 @@ type CallTelemetry struct {
 	Engine             string
 	TaskID             string
 	TaskStatus         string
-	QueueWaitMS        int64
-	TotalBytes         int64
-	TotalLines         int
-	ExitCode           int
-	Truncated          bool
-	Paginated          bool
-	HasMore            bool
-	Detached           bool
-	UntrustedWorkspace bool
-	AccessedPaths      []string
-	DeliveredRulePaths []string
+	VerifiedTreeHash   string
 	DirGuidancePaths   []string
 	PartialPaths       []string
-	CompletedPaths     []string
-	SearchHitPaths     []string
 	ExecutedArgv       []string
-	VerifiedTreeHash   string
+	SearchHitPaths     []string
+	CompletedPaths     []string
+	AccessedPaths      []string
+	DeliveredRulePaths []string
+	ExitCode           int
+	QueueWaitMS        int64
+	TotalLines         int
+	TotalBytes         int64
+	Paginated          bool
+	UntrustedWorkspace bool
+	Detached           bool
+	HasMore            bool
+	Truncated          bool
 }
 
 // ClassifyWorkspaceOrPathError maps workspace and filesystem errors to structured ErrorCode values.

@@ -15,6 +15,7 @@ import (
 // PermissionMode defines the maximum capability allowed inside a workspace.
 type PermissionMode string
 
+// Canonical PermissionMode values.
 const (
 	ModeRead  PermissionMode = "read"
 	ModeWrite PermissionMode = "write"
@@ -64,6 +65,7 @@ func ParseMode(s string) (PermissionMode, error) {
 // Kind distinguishes shared baseline workspaces from conversation-scoped session forks.
 type Kind string
 
+// Canonical workspace Kind values.
 const (
 	KindBaseline Kind = "baseline"
 	KindSession  Kind = "session"
@@ -183,37 +185,33 @@ func PrimaryWorkspaceMountName(repo string) string {
 // Workspace represents one isolated git worktree exposed to Gemini Web via MCP.
 // Root is intentionally omitted from JSON so MCP clients never observe host paths.
 type Workspace struct {
-	ID           string `json:"id"`
-	Repo         string `json:"repo"`
-	Branch       string `json:"branch"`
-	BaseSHA      string `json:"base_sha,omitempty"`
-	RepoURL      string `json:"repo_url,omitempty"`
-	BoundKeyID   string `json:"bound_key_id,omitempty"`
-	PRNumber     int    `json:"pr_number,omitempty"`
-	PRURL        string `json:"pr_url,omitempty"`
-	PRHeadBranch string `json:"pr_head_branch,omitempty"`
-	PRBaseBranch string `json:"pr_base_branch,omitempty"`
-	PRState      string `json:"pr_state,omitempty"`
-	// RoDeps declares external read-only dependency workspaces mounted under
-	// /workspace/<mount_name> inside bwrap alongside the primary workspace.
-	RoDeps []RoDepSpec `json:"ro_deps,omitempty"`
-	// SyncGeneration increments monotonically on each handleSync push for drift detection.
-	SyncGeneration int64 `json:"sync_generation,omitempty"`
-	// SyncedAt records the UTC timestamp of the most recent handleSync push.
+	ExpiresAt       time.Time      `json:"expires_at,omitzero"`
+	CreatedAt       time.Time      `json:"created_at"`
+	LastUsedAt      time.Time      `json:"last_used_at,omitzero"`
 	SyncedAt        time.Time      `json:"synced_at,omitzero"`
+	PRState         string         `json:"pr_state,omitempty"`
+	BaseSHA         string         `json:"base_sha,omitempty"`
+	ID              string         `json:"id"`
+	PRURL           string         `json:"pr_url,omitempty"`
+	PRHeadBranch    string         `json:"pr_head_branch,omitempty"`
+	PRBaseBranch    string         `json:"pr_base_branch,omitempty"`
+	ForkCeiling     PermissionMode `json:"fork_ceiling,omitempty"`
+	HeadSnapshotSHA string         `json:"head_snapshot_sha,omitempty"`
+	RepoURL         string         `json:"repo_url,omitempty"`
+	BoundKeyID      string         `json:"bound_key_id,omitempty"`
 	Root            string         `json:"-"`
 	Mode            PermissionMode `json:"mode"`
 	Kind            Kind           `json:"kind,omitempty"`
 	ParentID        string         `json:"parent_id,omitempty"`
 	Purpose         string         `json:"purpose,omitempty"`
-	Immutable       bool           `json:"immutable,omitempty"`
-	Pinned          bool           `json:"pinned,omitempty"`
+	Branch          string         `json:"branch"`
+	Repo            string         `json:"repo"`
+	RoDeps          []RoDepSpec    `json:"ro_deps,omitempty"`
+	PRNumber        int            `json:"pr_number,omitempty"`
+	SyncGeneration  int64          `json:"sync_generation,omitempty"`
 	ReadOnly        bool           `json:"read_only,omitempty"`
-	ForkCeiling     PermissionMode `json:"fork_ceiling,omitempty"`
-	HeadSnapshotSHA string         `json:"head_snapshot_sha,omitempty"`
-	CreatedAt       time.Time      `json:"created_at"`
-	LastUsedAt      time.Time      `json:"last_used_at,omitzero"`
-	ExpiresAt       time.Time      `json:"expires_at,omitzero"`
+	Pinned          bool           `json:"pinned,omitempty"`
+	Immutable       bool           `json:"immutable,omitempty"`
 }
 
 // IsReadOnly reports whether this workspace must never be mutated directly.
@@ -248,6 +246,7 @@ func (w Workspace) ActivityTime() time.Time {
 	return w.CreatedAt
 }
 
+// Sentinel workspace validation and isolation errors.
 var (
 	idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,31}$`)
 

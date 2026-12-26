@@ -77,17 +77,17 @@ func TestClassifyOutcomeAndDenialReason(t *testing.T) {
 }
 
 func TestCatalogBuilders(t *testing.T) {
-	if got := len(Catalog(false)); got != 26 {
-		t.Fatalf("Catalog(false) len = %d, want 26", got)
+	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{})); got != 26 {
+		t.Fatalf("CatalogWithCapabilityOptions({}) len = %d, want 26", got)
 	}
-	if got := len(Catalog(true)); got != 40 {
-		t.Fatalf("Catalog(true) len = %d, want 40", got)
+	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true})); got != 40 {
+		t.Fatalf("CatalogWithCapabilityOptions(github) len = %d, want 40", got)
 	}
-	if got := len(CatalogWithOptions(true, true)); got != 42 {
-		t.Fatalf("CatalogWithOptions(true,true) len = %d, want 42", got)
+	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true, AllowMCPInitEnv: true})); got != 42 {
+		t.Fatalf("CatalogWithCapabilityOptions(github+initenv) len = %d, want 42", got)
 	}
-	if got := len(CatalogWithAllOptions(true, true, true, true)); got != 48 {
-		t.Fatalf("CatalogWithAllOptions len = %d, want 48", got)
+	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true})); got != 48 {
+		t.Fatalf("CatalogWithCapabilityOptions(4 caps) len = %d, want 48", got)
 	}
 	full := CatalogWithCapabilityOptions(CapabilityPolicy{
 		AllowMCPFork: true, AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true, AllowMCPFleet: true,
@@ -95,18 +95,9 @@ func TestCatalogBuilders(t *testing.T) {
 	if len(full) != 51 {
 		t.Fatalf("full default catalog len = %d, want 51", len(full))
 	}
-	if _, ok := FindSpec(full, "run_command"); ok {
-		t.Fatal("default full catalog must not expose run_command")
-	}
-	withLegacy := CatalogWithCapabilityOptions(CapabilityPolicy{
-		AllowMCPFork: true, AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true, AllowMCPFleet: true, AllowLegacyRunCommand: true,
-	})
-	if len(withLegacy) != 54 {
-		t.Fatalf("full catalog with legacy aliases len = %d, want 54", len(withLegacy))
-	}
 	for _, leg := range []string{"run_command", "ssh_exec", "colab_exec"} {
-		if _, ok := FindSpec(withLegacy, leg); !ok {
-			t.Fatalf("expected legacy alias %q when AllowLegacyRunCommand=true", leg)
+		if _, ok := FindSpec(full, leg); ok {
+			t.Fatalf("legacy alias %q must not exist in pre-release catalog", leg)
 		}
 	}
 	if got := len(GitHubCatalog()); got != 14 {

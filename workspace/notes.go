@@ -31,12 +31,12 @@ type ChecklistItem struct {
 // WorkspaceNotes stores structured plan, checklist, and findings for one workspace
 // outside the git working tree so repository diffs remain clean.
 type WorkspaceNotes struct {
+	UpdatedAt   time.Time       `json:"updated_at"`
 	WorkspaceID string          `json:"workspace_id"`
 	Goal        string          `json:"goal,omitempty"`
 	Plan        string          `json:"plan,omitempty"`
 	Checklist   []ChecklistItem `json:"checklist,omitempty"`
 	Findings    []string        `json:"findings,omitempty"`
-	UpdatedAt   time.Time       `json:"updated_at"`
 }
 
 // NotesUpdate specifies partial or full updates applied to a workspace's persisted notes.
@@ -51,10 +51,10 @@ type NotesUpdate struct {
 // NotesStore persists per-workspace scratchpads under <DataDir>/state/notes/<ws_id>.json
 // (or in memory when dir is empty).
 type NotesStore struct {
-	mu    sync.Mutex
-	dir   string
 	mem   map[string]WorkspaceNotes
 	nowFn func() time.Time
+	dir   string
+	mu    sync.Mutex
 }
 
 // NewNotesStore initializes a NotesStore backed by dir (or memory-only if dir == "").

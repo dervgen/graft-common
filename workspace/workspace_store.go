@@ -15,38 +15,38 @@ import (
 )
 
 type persistedWorkspace struct {
-	ID              string         `json:"id"`
-	Repo            string         `json:"repo"`
-	Branch          string         `json:"branch"`
+	ExpiresAt       time.Time      `json:"expires_at,omitzero"`
+	CreatedAt       time.Time      `json:"created_at"`
+	LastUsedAt      time.Time      `json:"last_used_at,omitzero"`
+	SyncedAt        time.Time      `json:"synced_at,omitzero"`
+	PRState         string         `json:"pr_state,omitempty"`
 	BaseSHA         string         `json:"base_sha,omitempty"`
-	RepoURL         string         `json:"repo_url,omitempty"`
-	BoundKeyID      string         `json:"bound_key_id,omitempty"`
-	PRNumber        int            `json:"pr_number,omitempty"`
+	ID              string         `json:"id"`
 	PRURL           string         `json:"pr_url,omitempty"`
 	PRHeadBranch    string         `json:"pr_head_branch,omitempty"`
 	PRBaseBranch    string         `json:"pr_base_branch,omitempty"`
-	PRState         string         `json:"pr_state,omitempty"`
-	RoDeps          []RoDepSpec    `json:"ro_deps,omitempty"`
-	SyncGeneration  int64          `json:"sync_generation,omitempty"`
-	SyncedAt        time.Time      `json:"synced_at,omitzero"`
+	ForkCeiling     PermissionMode `json:"fork_ceiling,omitempty"`
+	HeadSnapshotSHA string         `json:"head_snapshot_sha,omitempty"`
+	RepoURL         string         `json:"repo_url,omitempty"`
+	BoundKeyID      string         `json:"bound_key_id,omitempty"`
 	Root            string         `json:"root"`
 	Mode            PermissionMode `json:"mode"`
 	Kind            Kind           `json:"kind,omitempty"`
 	ParentID        string         `json:"parent_id,omitempty"`
 	Purpose         string         `json:"purpose,omitempty"`
-	Immutable       bool           `json:"immutable,omitempty"`
-	Pinned          bool           `json:"pinned,omitempty"`
+	Branch          string         `json:"branch"`
+	Repo            string         `json:"repo"`
+	RoDeps          []RoDepSpec    `json:"ro_deps,omitempty"`
+	PRNumber        int            `json:"pr_number,omitempty"`
+	SyncGeneration  int64          `json:"sync_generation,omitempty"`
 	ReadOnly        bool           `json:"read_only,omitempty"`
-	ForkCeiling     PermissionMode `json:"fork_ceiling,omitempty"`
-	HeadSnapshotSHA string         `json:"head_snapshot_sha,omitempty"`
-	CreatedAt       time.Time      `json:"created_at"`
-	LastUsedAt      time.Time      `json:"last_used_at,omitzero"`
-	ExpiresAt       time.Time      `json:"expires_at,omitzero"`
+	Pinned          bool           `json:"pinned,omitempty"`
+	Immutable       bool           `json:"immutable,omitempty"`
 }
 
 type persistedState struct {
-	Version    int                  `json:"version"`
 	Workspaces []persistedWorkspace `json:"workspaces"`
+	Version    int                  `json:"version"`
 }
 
 type wsLockEntry struct {
@@ -57,13 +57,13 @@ type wsLockEntry struct {
 // Registry stores active isolated workspaces with per-workspace write/exec locks
 // and optional atomic JSON persistence.
 type Registry struct {
-	mu               sync.RWMutex
 	workspaces       map[string]Workspace
 	wsLocks          map[string]*wsLockEntry
 	lastTouchFlushed map[string]time.Time
-	evictHooks       []func(string)
-	statePath        string
 	now              func() time.Time
+	statePath        string
+	evictHooks       []func(string)
+	mu               sync.RWMutex
 }
 
 // NewRegistry creates an in-memory workspace Registry.

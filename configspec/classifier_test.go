@@ -283,9 +283,9 @@ func TestClassifyConfigPatchBlocksBypassMatrix(t *testing.T) {
 	patchSlice := []any{"/workspace/a"}
 	res := ClassifyConfigPatch(base, map[string]any{"allowed_roots": patchSlice})
 	patchSlice[0] = "/mutated"
-	mergedRoots := res.Merged["allowed_roots"].([]any)
-	if mergedRoots[0] != "/workspace/a" {
-		t.Fatalf("expected deep-copied merged slice, got %v", mergedRoots[0])
+	mergedRoots, ok := res.Merged["allowed_roots"].([]any)
+	if !ok || len(mergedRoots) == 0 || mergedRoots[0] != "/workspace/a" {
+		t.Fatalf("expected deep-copied merged slice, got %v", res.Merged["allowed_roots"])
 	}
 }
 

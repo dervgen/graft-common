@@ -193,28 +193,28 @@ var (
 
 // FieldDiff captures one changed configuration field, its risk classification, and reload behavior.
 type FieldDiff struct {
-	Path            string   `json:"path"`
 	Before          any      `json:"before,omitempty"`
 	After           any      `json:"after,omitempty"`
-	Classification  string   `json:"classification"` // neutral | tighten | expand | immutable
-	Tier            RiskTier `json:"tier"`
-	RestartRequired bool     `json:"restart_required,omitempty"`
+	Path            string   `json:"path"`
+	Classification  string   `json:"classification"`
 	Enforcement     string   `json:"enforcement,omitempty"`
 	Reason          string   `json:"reason,omitempty"`
+	Tier            RiskTier `json:"tier"`
+	RestartRequired bool     `json:"restart_required,omitempty"`
 }
 
 // PlanResult summarizes dry-run validation, risk tiering, and merged configuration state.
 type PlanResult struct {
-	Valid                 bool            `json:"valid"`
+	Merged                map[string]any  `json:"merged,omitempty"`
 	Errors                []string        `json:"errors,omitempty"`
-	SecretBlocked         bool            `json:"secret_blocked,omitempty"`
 	Diff                  []FieldDiff     `json:"diff,omitempty"`
-	MaxTier               RiskTier        `json:"risk_tier"`
-	ApprovalRequired      bool            `json:"approval_required"`
 	RestartRequiredFields []string        `json:"restart_required_fields,omitempty"`
 	Warnings              []PolicyWarning `json:"warnings,omitempty"`
 	SecretFindings        []SecretFinding `json:"secret_findings,omitempty"`
-	Merged                map[string]any  `json:"merged,omitempty"`
+	MaxTier               RiskTier        `json:"risk_tier"`
+	Valid                 bool            `json:"valid"`
+	SecretBlocked         bool            `json:"secret_blocked,omitempty"`
+	ApprovalRequired      bool            `json:"approval_required"`
 }
 
 // IsProtectedEnvKey reports whether envName is blocked from plugin env/secret_env injection.

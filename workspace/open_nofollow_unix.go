@@ -34,5 +34,5 @@ func openRegularNoFollowInRoot(root *os.Root, cleaned, displayPath string) (*os.
 }
 
 func openFileNoFollowNonBlock(path string) (*os.File, error) {
-	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) //nolint:gosec // G304: symlink-safe O_NOFOLLOW boundary-checked opener
 }
