@@ -127,6 +127,43 @@ func TestClassifyConfigPatchTiers(t *testing.T) {
 	if !immStartSame.Valid || immStartSame.MaxTier != TierRead {
 		t.Fatalf("expected neutral no-op for unchanged auto_start, got %+v", immStartSame)
 	}
+
+	// TC-CMN-03: RFC-0030 extensions, trusted_actions, cloud_templates are locked TierImmutable.
+	for _, field := range []string{"extensions", "trusted_actions", "cloud_templates"} {
+		patch := map[string]any{field: map[string]any{"demo": map[string]any{"enabled": true}}}
+		res := ClassifyConfigPatch(base, patch)
+		if res.Valid || res.MaxTier != TierImmutable || res.Merged != nil {
+			t.Fatalf("%s: expected TierImmutable rejection with nil Merged, got %+v", field, res)
+		}
+		// Case-variant alias must also be rejected as TierImmutable.
+		upperKey := "EXTENSIONS"
+		switch field {
+		case "trusted_actions":
+			upperKey = "Trusted_Actions"
+		case "cloud_templates":
+			upperKey = "CLOUD_TEMPLATES"
+		}
+		resCase := ClassifyConfigPatch(base, map[string]any{upperKey: map[string]any{"x": 1}})
+		if resCase.Valid || resCase.MaxTier != TierImmutable || resCase.Merged != nil {
+			t.Fatalf("%s case-variant %s: expected TierImmutable rejection, got %+v", field, upperKey, resCase)
+		}
+		// Clearing an existing local entry via RFC 7396 null must be rejected as TierImmutable.
+		baseWith := map[string]any{field: map[string]any{"existing": map[string]any{"sha256": "abc"}}}
+		resClear := ClassifyConfigPatch(baseWith, map[string]any{field: nil})
+		if resClear.Valid || resClear.MaxTier != TierImmutable || resClear.Merged != nil {
+			t.Fatalf("%s nil clear: expected TierImmutable rejection, got %+v", field, resClear)
+		}
+		// Even with AutoApproveTier2=true, TierImmutable must still fail closed.
+		resAuto := ClassifyConfigPatchWithOptions(base, patch, ClassifyOptions{SecretMode: SecretModeWarn, AutoApproveTier2: true})
+		if resAuto.Valid || resAuto.MaxTier != TierImmutable || resAuto.Merged != nil {
+			t.Fatalf("%s with AutoApproveTier2: expected TierImmutable rejection, got %+v", field, resAuto)
+		}
+		// Unchanged value remains a neutral TierRead no-op.
+		resSame := ClassifyConfigPatch(baseWith, map[string]any{field: map[string]any{"existing": map[string]any{"sha256": "abc"}}})
+		if !resSame.Valid || resSame.MaxTier != TierRead {
+			t.Fatalf("%s unchanged: expected TierRead no-op, got %+v", field, resSame)
+		}
+	}
 }
 
 func TestClassifyConfigPatchBlocksBypassMatrix(t *testing.T) {

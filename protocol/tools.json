@@ -726,6 +726,34 @@
       "confirm_required": false
     },
     {
+      "name": "list_actions",
+      "title": "List Actions",
+      "scope": "agent",
+      "category": "workflow",
+      "required_mode": "read",
+      "default_tier": "A",
+      "network_class": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "confirm_required": false
+    },
+    {
+      "name": "run_action",
+      "title": "Run Local Action",
+      "scope": "agent",
+      "category": "workflow",
+      "required_mode": "exec",
+      "default_tier": "B",
+      "network_class": "configurable",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": false,
+      "open_world": true,
+      "confirm_required": false
+    },
+    {
       "name": "list_agents",
       "title": "List Agents",
       "scope": "connector",

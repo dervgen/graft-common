@@ -9,18 +9,16 @@
 - **Apache-2.0 Open-Source Hygiene**: Every file, comment, test fixture, and commit must be safe for public Apache-2.0 distribution. Never commit tokens, private keys, internal IPs, or proprietary test payloads.
 - **Cross-Platform Purity**: Keep core code portable across `linux`, `darwin`, and `windows` (`CGO_ENABLED=0`). Isolate OS-specific syscalls behind build-tagged `*_unix.go`, `*_linux.go`, `*_windows.go`, and `*_other.go` files.
 
-## 2. Package Layout (7 Go Packages + `design-tokens/`)
+## 2. Package Layout (5 Packages)
 
-Generic stdlib primitives (`atomicfile`, `backoff`, `clock`, `deviceauth`, `diskfree`, `envelope`, `gitx`, `httpx`, `redact`) live in [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
+Alongside `design-tokens/`, `graft-common` provides 5 Go domain-contract packages. Generic stdlib primitives (`atomicfile`, `backoff`, `clock`, `deviceauth`, `diskfree`, `envelope`, `gitx`, `httpx`, `localaudit`, `metrics`, `redact`, `trace`) live in [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
 
 | Package | Responsibility | Key Files / Platform Splits |
 |---|---|---|
-| `configspec` | Remote agent configuration risk-tier classification (`TierRead`/`TierTighten`/`TierExpand`/`TierImmutable`), RFC 7396 merge patch application, and secret validation/redaction (`SecretModeBlock`/`SecretModeWarn`) | `classifier.go`, `options.go`, `classifier_test.go`, `options_test.go` |
-| `localaudit` | Local JSONL audit recorder and query store (`Recorder`, `Query`, `ReadLines`) with symlink-safe `O_NOFOLLOW` open helpers and `solum/core/redact` secret redaction | `types.go`, `recorder.go`, `query.go`, `audit.go`, `open_{unix,windows,other}.go` |
-| `metrics` | Prometheus metrics registry (`Metrics`, `MaxMetricSeries`), HTTP observability middleware (`HTTPOptions.RouteNormalizer`), and Linux `/proc` process metrics | `metrics.go`, `http.go`, `proc_metrics_{linux,other}.go` |
+| `configspec` | Remote agent configuration risk-tier classification (`TierRead`/`TierTighten`/`TierExpand`/`TierImmutable`, locking `extensions`, `trusted_actions`, `cloud_templates`), RFC 7396 merge patch application, and secret validation/redaction (`SecretModeBlock`/`SecretModeWarn`) | `classifier.go`, `options.go`, `classifier_test.go`, `options_test.go` |
 | `nodelabels` | Graft-domain wrapper (`graft.somlab.top` system/hardware prefix) over `solum/core/nodelabels` Kubernetes-style label validation and selectors | `labels.go`, `labels_test.go` |
-| `toolspec` | Shared MCP tool catalog (**51 core tools**), RFC-0027 9-subcategory `dev.*` taxonomy, curated toolchain/mirror/release registries, capability policy (`CapabilityPolicy`), sandboxed exec SSOT, policy warnings, and **59 `ErrorCode` constants** (`E_OK` + 58) | `catalog.go`, `dev_taxonomy.go`, `toolchains.go`, `errors.go`, `failure.go`, `sandbox_exec.go`, `warnings.go`, `catalog_contract_test.go` |
-| `trace` | Session/sub-agent `Attribution`, W3C TraceContext, OTLP span export (`SetDroppedReporter` hook), and `slog` helpers backed by `solum/core/redact` | `attribution.go`, `trace.go`, `logger.go`, `trace_test.go`, `logger_hardening_test.go` |
+| `protocol` | Shared Console <-> Agent <-> Plugin wire contracts (`AgentSummary`, `AgentHeartbeatRequest`, `UpdateStatusSummary`, `ActionDescriptor`, `PluginToolSummary`, SSE framing, WebRTC signaling, dependency health, and embedded `tools.json` / `contract.json` SSOT) | `types.go`, `actions.go`, `plugin_tools.go`, `dependencies.go`, `health.go`, `caps.go`, `sse.go`, `tools_contract.go`, `tools.json`, `contract.json` |
+| `toolspec` | Shared MCP tool catalog (**53 core tools**, including RFC-0030 `list_actions`/`run_action` and Top-16 `OutputSchema` definitions), RFC-0027 9-subcategory `dev.*` taxonomy, curated toolchain/mirror/release registries, capability policy (`CapabilityPolicy`), sandboxed exec SSOT, policy warnings, and **65 `ErrorCode` constants** (`E_OK` + 64) | `catalog.go`, `output_schemas.go`, `dev_taxonomy.go`, `toolchains.go`, `errors.go`, `failure.go`, `sandbox_exec.go`, `warnings.go`, `catalog_contract_test.go` |
 | `workspace` | Workspace & RFC-0026 Workdir/Worktree models, permission modes (`read`/`write`/`exec`), sensitive-path checks (`IsSensitivePath`), safe `os.OpenRoot`/`O_NOFOLLOW` helpers, `bwrap` masking & `.npmrc` sanitization, conflict detection, and notes/fleet/review stores | `workspace.go`, `workdir.go`, `workspace_paths.go`, `workspace_store.go`, `bwrap_mask.go`, `npmrc_sanitize.go`, `conflicts.go`, `fleet.go`, `fleet_manifest.go`, `notes.go`, `review_ledger.go`, `open_nofollow_{unix,windows,other}.go`, `procgroup.go` |
 
 ## 3. Non-Negotiable Security & Compatibility Invariants
@@ -30,7 +28,7 @@ Generic stdlib primitives (`atomicfile`, `backoff`, `clock`, `deviceauth`, `disk
 3. **Atomic Persistence & Git Safety**: Delegate `0600` atomic writes/locks and safe git ref validation to `solum/core/atomicfile` and `solum/core/gitx`.
 4. **Backward Compatibility & Downstream Parity**:
    - Changes to `toolspec/catalog.go` or `toolspec/errors.go` are SSOT changes consumed by both `graft-server` (including `scripts/check-ssot-sync.sh` and `internal/protocol/tools.json`) and `graft-client` (including `protocol/tools.json`, `extensions/graft-web-plugin/shared/tools.js`, and `internal/tools/tools_ssot_test.go`).
-   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`. (Current release: `v0.10.1`.)
+   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`. (Current release: `v0.12.0`.)
 5. **Design Token & UI Standards SSOT (`design-tokens/`)**:
    - `design-tokens/tokens.json` (rules in [design-tokens/STANDARDS.md](design-tokens/STANDARDS.md) and usage in [design-tokens/README.md](design-tokens/README.md)) is the cross-repo SSOT for Graft Indigo and SomLab Warm Paper palettes, typography scales, and radii.
    - Never hand-edit `design-tokens/generated/*` or downstream generated files; never hardcode hex colors inside `design-tokens/gen-tokens.mjs`. Any change to `tokens.json` must pass `go test ./design-tokens/...` and be synced via `gen-tokens.mjs --write` / `--check` across `graft-server`, `graft-client`, and `somlab-site`.

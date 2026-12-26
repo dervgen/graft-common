@@ -77,23 +77,23 @@ func TestClassifyOutcomeAndDenialReason(t *testing.T) {
 }
 
 func TestCatalogBuilders(t *testing.T) {
-	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{})); got != 26 {
-		t.Fatalf("CatalogWithCapabilityOptions({}) len = %d, want 26", got)
+	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{})); got != 28 {
+		t.Fatalf("CatalogWithCapabilityOptions({}) len = %d, want 28", got)
 	}
-	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true})); got != 40 {
-		t.Fatalf("CatalogWithCapabilityOptions(github) len = %d, want 40", got)
+	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true})); got != 42 {
+		t.Fatalf("CatalogWithCapabilityOptions(github) len = %d, want 42", got)
 	}
-	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true, AllowMCPInitEnv: true})); got != 42 {
-		t.Fatalf("CatalogWithCapabilityOptions(github+initenv) len = %d, want 42", got)
+	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true, AllowMCPInitEnv: true})); got != 44 {
+		t.Fatalf("CatalogWithCapabilityOptions(github+initenv) len = %d, want 44", got)
 	}
-	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true})); got != 48 {
-		t.Fatalf("CatalogWithCapabilityOptions(4 caps) len = %d, want 48", got)
+	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true})); got != 50 {
+		t.Fatalf("CatalogWithCapabilityOptions(4 caps) len = %d, want 50", got)
 	}
 	full := CatalogWithCapabilityOptions(CapabilityPolicy{
 		AllowMCPFork: true, AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true, AllowMCPFleet: true,
 	})
-	if len(full) != 51 {
-		t.Fatalf("full default catalog len = %d, want 51", len(full))
+	if len(full) != 53 {
+		t.Fatalf("full default catalog len = %d, want 53", len(full))
 	}
 	for _, leg := range []string{"run_command", "ssh_exec", "colab_exec"} {
 		if _, ok := FindSpec(full, leg); ok {
@@ -108,5 +108,41 @@ func TestCatalogBuilders(t *testing.T) {
 	}
 	if _, ok := FindSpec(DefaultCatalog(), "no_such_tool"); ok {
 		t.Fatal("expected missing tool lookup to return false")
+	}
+}
+
+func TestRFC0030ErrorCodesAndOutcomes(t *testing.T) {
+	// TC-CMN-02: all 6 RFC-0030 ErrorCodes are unique, non-empty, and map deterministically.
+	cases := []struct {
+		code       ErrorCode
+		wantValue  string
+		wantOut    string
+		wantDenial string
+	}{
+		{ErrCodeActionNotFound, "E_ACTION_NOT_FOUND", "tool_is_error", ""},
+		{ErrCodeActionUntrusted, "E_ACTION_UNTRUSTED", "denied", "action_untrusted"},
+		{ErrCodeActionHashMismatch, "E_ACTION_HASH_MISMATCH", "denied", "action_hash_mismatch"},
+		{ErrCodeActionParamInvalid, "E_ACTION_PARAM_INVALID", "tool_is_error", ""},
+		{ErrCodeCloudAuthRequired, "E_CLOUD_AUTH_REQUIRED", "tool_is_error", ""},
+		{ErrCodeCloudLeaseExpired, "E_CLOUD_LEASE_EXPIRED", "tool_is_error", ""},
+	}
+	seen := make(map[ErrorCode]bool, len(cases))
+	for _, tc := range cases {
+		if tc.code == "" {
+			t.Fatalf("empty ErrorCode for %s", tc.wantValue)
+		}
+		if string(tc.code) != tc.wantValue {
+			t.Errorf("ErrorCode value = %q, want %q", tc.code, tc.wantValue)
+		}
+		if seen[tc.code] {
+			t.Errorf("duplicate ErrorCode %q", tc.code)
+		}
+		seen[tc.code] = true
+		if got := OutcomeForErrorCode(tc.code); got != tc.wantOut {
+			t.Errorf("OutcomeForErrorCode(%q) = %q, want %q", tc.code, got, tc.wantOut)
+		}
+		if got := SecurityDenialReason(tc.code); got != tc.wantDenial {
+			t.Errorf("SecurityDenialReason(%q) = %q, want %q", tc.code, got, tc.wantDenial)
+		}
 	}
 }
