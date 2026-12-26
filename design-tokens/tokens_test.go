@@ -82,12 +82,29 @@ func TestDesignTokensSchemaAndWCAGContrast(t *testing.T) {
 		t.Fatalf("missing brands.somlab")
 	}
 
-	// Graft must match Tecton reference accent hexes.
-	if graft.Light["accent"] != tf.TectonReference["light_accent"] {
-		t.Errorf("graft light accent %s != tecton reference %s", graft.Light["accent"], tf.TectonReference["light_accent"])
+	// Graft must match all 12 Tecton reference accent hexes (light + dark).
+	accentPairs := [][3]string{
+		{"light", "accent", "light_accent"},
+		{"light", "accent_hover", "light_accent_hover"},
+		{"light", "accent_pressed", "light_accent_pressed"},
+		{"light", "accent_subtle", "light_accent_subtle"},
+		{"light", "accent_on", "light_accent_text"},
+		{"light", "accent_ink", "light_accent_ink"},
+		{"dark", "accent", "dark_accent"},
+		{"dark", "accent_hover", "dark_accent_hover"},
+		{"dark", "accent_pressed", "dark_accent_pressed"},
+		{"dark", "accent_subtle", "dark_accent_subtle"},
+		{"dark", "accent_on", "dark_accent_text"},
+		{"dark", "accent_ink", "dark_accent_ink"},
 	}
-	if graft.Dark["accent"] != tf.TectonReference["dark_accent"] {
-		t.Errorf("graft dark accent %s != tecton reference %s", graft.Dark["accent"], tf.TectonReference["dark_accent"])
+	for _, pair := range accentPairs {
+		pal := graft.Light
+		if pair[0] == "dark" {
+			pal = graft.Dark
+		}
+		if got, want := pal[pair[1]], tf.TectonReference[pair[2]]; got != want {
+			t.Errorf("graft %s.%s %q != tecton_reference.%s %q", pair[0], pair[1], got, pair[2], want)
+		}
 	}
 	if graft.Light["surface_active"] == "" || graft.Dark["surface_active"] == "" {
 		t.Fatalf("missing graft surface_active tokens")
