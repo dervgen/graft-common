@@ -8,13 +8,13 @@ import (
 
 func TestDefaultCatalogAndAnnotations(t *testing.T) {
 	all := DefaultCatalog()
-	if len(all) != 26 {
-		t.Fatalf("expected 26 orthogonal tools, got %d", len(all))
+	if len(all) != 28 {
+		t.Fatalf("expected 28 orthogonal tools, got %d", len(all))
 	}
 
 	readOnly := FilterByMode(all, workspace.ModeRead)
-	if len(readOnly) != 8 {
-		t.Fatalf("expected 8 read-tier tools, got %d", len(readOnly))
+	if len(readOnly) != 9 {
+		t.Fatalf("expected 9 read-tier tools, got %d", len(readOnly))
 	}
 	for _, spec := range readOnly {
 		if spec.RequiredMode != workspace.ModeRead {
@@ -35,13 +35,13 @@ func TestDefaultCatalogAndAnnotations(t *testing.T) {
 	}
 
 	writeTools := FilterByMode(all, workspace.ModeWrite)
-	if len(writeTools) != 16 {
-		t.Fatalf("expected 16 tools in write mode, got %d", len(writeTools))
+	if len(writeTools) != 17 {
+		t.Fatalf("expected 17 tools in write mode, got %d", len(writeTools))
 	}
 
 	execTools := FilterByMode(all, workspace.ModeExec)
-	if len(execTools) != 26 {
-		t.Fatalf("expected 26 tools in exec mode, got %d", len(execTools))
+	if len(execTools) != 28 {
+		t.Fatalf("expected 28 tools in exec mode, got %d", len(execTools))
 	}
 
 	if _, ok := FindSpec(all, "run_command"); ok {
@@ -52,12 +52,13 @@ func TestDefaultCatalogAndAnnotations(t *testing.T) {
 		"remove_worktree", "delete_workdir", "prune_workdirs", "inspect_file",
 		"run_tests", "run_check", "format_code", "build_project",
 		"run_recipe", "manage_deps", "run_custom", "task_status", "task_cancel", "git_manage", "package_publish",
+		"list_actions", "run_action",
 	} {
 		if _, ok := FindSpec(all, name); !ok {
 			t.Fatalf("missing %s tool", name)
 		}
 	}
-	for _, roName := range []string{"inspect_file", "run_check", "task_status"} {
+	for _, roName := range []string{"inspect_file", "run_check", "task_status", "list_actions"} {
 		sp, _ := FindSpec(all, roName)
 		if sp.Annotations.ReadOnlyHint == nil || !*sp.Annotations.ReadOnlyHint || sp.Annotations.DestructiveHint == nil || *sp.Annotations.DestructiveHint {
 			t.Fatalf("%s annotations = %+v, want readOnlyHint=true and destructiveHint=false", roName, sp.Annotations)
@@ -68,7 +69,7 @@ func TestDefaultCatalogAndAnnotations(t *testing.T) {
 		t.Fatalf("task_status RequiredMode = %q, want exec", ts.RequiredMode)
 	}
 
-	for _, name := range []string{"edit_file", "remove_worktree", "delete_workdir", "prune_workdirs", "run_recipe", "manage_deps", "run_custom", "task_cancel"} {
+	for _, name := range []string{"edit_file", "remove_worktree", "delete_workdir", "prune_workdirs", "run_recipe", "manage_deps", "run_custom", "task_cancel", "run_action"} {
 		spec, ok := FindSpec(all, name)
 		if !ok {
 			t.Fatalf("missing tool %q", name)

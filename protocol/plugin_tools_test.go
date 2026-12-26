@@ -14,7 +14,7 @@ func TestPluginToolNormalizationAndFailClosedTiers(t *testing.T) {
 	}
 	for raw, want := range map[string]string{
 		"a":       "A",
-		" B ": "B", //nolint:gocritic // intentional padded input test case
+		" B ":     "B", //nolint:gocritic // intentional padded input test case
 		"c":       "C",
 		"":        "C",
 		"unknown": "C",

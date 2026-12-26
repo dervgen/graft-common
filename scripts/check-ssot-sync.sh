@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Verifies zero-dependency boundary and SSOT counts/names in Go source match AGENTS.md and README.md.
+# Verifies dependency boundary (solum/core only) and SSOT counts/names in Go source match AGENTS.md and README.md.
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${root_dir}"
 
@@ -16,8 +16,35 @@ check_contains() {
   fi
 }
 
-if grep -Eq '^\s*require\b' go.mod; then
-  echo "Zero-dependency violation: go.mod must not contain any require directives" >&2
+bad_reqs="$(python3 - "go.mod" <<'PY'
+import sys
+src = open(sys.argv[1], encoding="utf-8").read()
+in_block = False
+bad = []
+for raw in src.splitlines():
+    line = raw.split("//", 1)[0].strip()
+    if not line:
+        continue
+    if line.startswith("require ("):
+        in_block = True
+        continue
+    if in_block:
+        if line == ")":
+            in_block = False
+            continue
+        mod = line.split()[0]
+        if mod != "github.com/dervgen/solum/core":
+            bad.append(mod)
+    elif line.startswith("require "):
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] != "github.com/dervgen/solum/core":
+            bad.append(parts[1])
+print("\n".join(bad))
+PY
+)"
+if [[ -n "${bad_reqs}" ]]; then
+  echo "Dependency boundary violation: go.mod may only require github.com/dervgen/solum/core; found:" >&2
+  echo "${bad_reqs}" >&2
   fail=1
 fi
 

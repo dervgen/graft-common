@@ -7,6 +7,8 @@ func TestNewDeniedErrorCodesClassifiedAsSecurityDenials(t *testing.T) {
 		ErrCodeToolchainInstallDenied,
 		ErrCodeGitActionDenied,
 		ErrCodePublishDenied,
+		ErrCodeActionUntrusted,
+		ErrCodeActionHashMismatch,
 	}
 	for _, c := range codes {
 		if got := OutcomeForErrorCode(c); got != "denied" {

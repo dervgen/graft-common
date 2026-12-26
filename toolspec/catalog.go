@@ -15,6 +15,7 @@ type ToolAnnotations struct {
 type ToolSpec struct {
 	Annotations  ToolAnnotations          `json:"annotations"`
 	InputSchema  map[string]any           `json:"inputSchema"`
+	OutputSchema map[string]any           `json:"output_schema,omitempty"`
 	Name         string                   `json:"name"`
 	Description  string                   `json:"description"`
 	RequiredMode workspace.PermissionMode `json:"-"`
@@ -44,11 +45,12 @@ func destructiveToolAnnotations(title string) ToolAnnotations {
 	}
 }
 
-// DefaultCatalog returns the 24 orthogonal core MCP tools (replacing generic run_command with semantic dev actions
-// and adding RFC-0026 workdir/worktree lifecycle management):
+// DefaultCatalog returns the 28 orthogonal core MCP tools (replacing generic run_command with semantic dev actions,
+// adding RFC-0026 workdir/worktree lifecycle management, RFC-0027 git_manage/package_publish, and RFC-0030 list_actions/run_action):
 // list_workspaces, fork_workspace, create_workdir, add_worktree, remove_worktree, delete_workdir, prune_workdirs,
 // workspace_context, list_files, read_file, search_text, inspect_file, git_inspect, edit_file, workspace_notes,
-// run_tests, run_check, format_code, build_project, run_recipe, manage_deps, run_custom, task_status, task_cancel.
+// run_tests, run_check, format_code, build_project, run_recipe, manage_deps, run_custom, task_status, task_cancel,
+// git_manage, package_publish, list_actions, run_action.
 func DefaultCatalog() []ToolSpec {
 	wsProp := map[string]any{
 		"type":        "string",
@@ -83,7 +85,7 @@ func DefaultCatalog() []ToolSpec {
 		}
 	}
 
-	return []ToolSpec{
+	return attachOutputSchemas([]ToolSpec{
 		{
 			Name:         "list_workspaces",
 			Description:  "List active baseline workspaces, host bare mirrors, and enabled server capabilities (call this before fork_workspace; session forks are hidden).",
@@ -770,7 +772,72 @@ func DefaultCatalog() []ToolSpec {
 				"required": []string{"workspace_id", "ecosystem", "action"},
 			},
 		},
-	}
+		{
+			Name:         "list_actions",
+			Description:  "List locally registered host extensions and repository-declared playbooks/actions (with SHA-256 trust pin status, effective risk tier, default dry-run behavior, args_schema, and cloud CLI readiness).",
+			RequiredMode: workspace.ModeRead,
+			Annotations:  readOnlyAnn("List Actions"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workspace_id": wsProp,
+					"category": map[string]any{
+						"type":        "string",
+						"enum":        []string{"deploy", "release", "test", "build", "ops", "cloud", "diag"},
+						"description": "Optional action category filter.",
+					},
+					"include_untrusted": map[string]any{
+						"type":        "boolean",
+						"description": "Include untrusted/unpinned repository playbook scripts in the listing (default true).",
+					},
+				},
+			},
+		},
+		{
+			Name:         "run_action",
+			Description:  "Execute a locally registered host extension or SHA-256 trust-pinned repository playbook action without invoking raw shells (Tier B/C actions default to dry_run=true; Tier C or destructive actions require confirm=true and approval).",
+			RequiredMode: workspace.ModeExec,
+			Annotations: ToolAnnotations{
+				Title:           "Run Local Action",
+				ReadOnlyHint:    boolPtr(false),
+				DestructiveHint: boolPtr(true),
+				IdempotentHint:  boolPtr(false),
+				OpenWorldHint:   boolPtr(true),
+			},
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workspace_id": wsProp,
+					"action_id": map[string]any{
+						"type":        "string",
+						"description": "Target action identifier from list_actions (optionally namespaced as 'repo:<id>' or 'host:<id>').",
+					},
+					"params": map[string]any{
+						"type":        "object",
+						"description": "Structured action parameters validated strictly against the action's args_schema.",
+					},
+					"dry_run": map[string]any{
+						"type":        "boolean",
+						"description": "Preview planned execution without side effects (defaults to true for Tier B/C actions supporting preview).",
+					},
+					"confirm": map[string]any{
+						"type":        "boolean",
+						"description": "Explicit confirmation required for Tier C or destructive actions.",
+					},
+					"async": map[string]any{
+						"type":        "boolean",
+						"description": "When true, run as a background task trackable via task_status and cancellable via task_cancel.",
+					},
+					"workdir_id":       workdirIDProp,
+					"repo":             repoAliasProp,
+					"wait_seconds":     waitProp,
+					"timeout_seconds":  timeoutProp,
+					"switch_workspace": switchProp,
+				},
+				"required": []string{"action_id"},
+			},
+		},
+	})
 }
 
 // CapabilityPolicy holds unified opt-in MCP capability flags with positive Allow* polarity.
@@ -1281,7 +1348,7 @@ func GitHubWriteCatalog() []ToolSpec {
 		"description": "Target workspace / worktree identifier.",
 	}
 
-	return []ToolSpec{
+	return attachOutputSchemas([]ToolSpec{
 		{
 			Name:         "github_submit_pr",
 			Description:  "Commit pending edits (if commit_message provided), push a non-protected feature branch, and create (or reuse an open) GitHub Pull Request. Pass preflight_only=true to run read-only verification/citation/governance checks without committing or pushing.",
@@ -1533,7 +1600,7 @@ func GitHubWriteCatalog() []ToolSpec {
 				"required": []string{"action"},
 			},
 		},
-	}
+	})
 }
 
 // FilterByMode returns only tools permitted under maxMode.

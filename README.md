@@ -6,16 +6,14 @@ Apache-2.0 Graft domain contract packages (`go 1.27.4`) for [`graft-server`](htt
 
 ## Packages
 
-Generic stdlib primitives (`atomicfile`, `backoff`, `clock`, `deviceauth`, `diskfree`, `envelope`, `gitx`, `httpx`, `redact`) have been promoted to [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
+Generic stdlib primitives (`atomicfile`, `backoff`, `clock`, `deviceauth`, `diskfree`, `envelope`, `gitx`, `httpx`, `localaudit`, `metrics`, `redact`, `trace`) have been promoted to [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
 
 | Package | Responsibility |
 |---|---|
 | `configspec` | Remote agent configuration risk-tier classification (`TierRead`/`TierTighten`/`TierExpand`/`TierImmutable`), RFC 7396 merge patch application, and zero-secret validation |
-| `localaudit` | Local JSONL audit recorder and query store with symlink-safe `O_NOFOLLOW` open helpers and `solum/core/redact` redaction |
-| `metrics` | Prometheus metrics registry, HTTP observability middleware (`HTTPOptions.RouteNormalizer`), and Linux `/proc` process metrics |
 | `nodelabels` | Graft-domain (`graft.somlab.top`) label validation and selector wrapper over `solum/core/nodelabels` |
-| `toolspec` | Shared MCP tool catalog (51 core tools), RFC-0027 `dev.*` taxonomy, curated toolchain/mirror/release registries, `CapabilityPolicy`, and `ErrorCode` constants (59 codes) |
-| `trace` | Session/sub-agent `Attribution`, W3C TraceContext, OTLP span export, and `slog` helpers backed by `solum/core/redact` |
+| `protocol` | Shared Console <-> Agent <-> Plugin wire contracts (`AgentSummary`, `AgentHeartbeatRequest`, `UpdateStatusSummary`, `ActionDescriptor`, `PluginToolSummary`, SSE/WebRTC framing, and embedded `tools.json` / `contract.json` SSOT) |
+| `toolspec` | Shared MCP tool catalog (53 core tools), Top-16 `OutputSchema` definitions, RFC-0027 `dev.*` taxonomy, curated toolchain/mirror/release registries, `CapabilityPolicy`, and `ErrorCode` constants (65 codes) |
 | `workspace` | Workspace & Workdir/Worktree models, permission modes, sensitive-path checks, safe `os.OpenRoot`/`O_NOFOLLOW` helpers, `bwrap` masks, notes/fleet/review stores, and conflict detection |
 
 ## Verification

@@ -171,7 +171,7 @@ var (
 
 	knownTopKeys = []string{
 		"agent_id", "token_file", "console_url", "data_dir", "trusted_policy_pubkeys",
-		"auto_update", "auto_start",
+		"auto_update", "auto_start", "extensions", "trusted_actions", "cloud_templates",
 		"allow_unsandboxed_exec", "agent_name", "labels", "tags", "max_mode",
 		"max_exec_concurrency", "remote_config_max_auto_tier", "allow_remote_view",
 		"resources", "logging", "capabilities", "allowed_roots", "allowed_commands",
@@ -187,6 +187,9 @@ var (
 		"trusted_policy_pubkeys": true,
 		"auto_update":            true,
 		"auto_start":             true,
+		"extensions":             true,
+		"trusted_actions":        true,
+		"cloud_templates":        true,
 		"allow_unsandboxed_exec": true,
 	}
 )
@@ -693,6 +696,14 @@ func classifyTopKey(key string, before, after, rawPatch any, res *PlanResult) {
 				Path: key, Before: before, After: after,
 				Classification: "immutable", Tier: TierImmutable,
 				Reason: "host identity, trust roots, auto-update, and auto-start settings can only be modified locally",
+			})
+		}
+	case "extensions", "trusted_actions", "cloud_templates":
+		if !valuesEqual(before, after) {
+			addDiff(res, FieldDiff{
+				Path: key, Before: before, After: after,
+				Classification: "immutable", Tier: TierImmutable,
+				Reason: "local extensions, trusted action pins, and cloud templates can only be modified locally",
 			})
 		}
 	case "allow_unsandboxed_exec":

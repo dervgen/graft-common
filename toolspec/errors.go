@@ -70,6 +70,12 @@ const (
 	ErrCodeGitActionDenied        ErrorCode = "E_GIT_ACTION_DENIED"
 	ErrCodeMirrorUnreachable      ErrorCode = "E_MIRROR_UNREACHABLE"
 	ErrCodePublishDenied          ErrorCode = "E_PUBLISH_DENIED"
+	ErrCodeActionNotFound         ErrorCode = "E_ACTION_NOT_FOUND"
+	ErrCodeActionUntrusted        ErrorCode = "E_ACTION_UNTRUSTED"
+	ErrCodeActionHashMismatch     ErrorCode = "E_ACTION_HASH_MISMATCH"
+	ErrCodeActionParamInvalid     ErrorCode = "E_ACTION_PARAM_INVALID"
+	ErrCodeCloudAuthRequired      ErrorCode = "E_CLOUD_AUTH_REQUIRED"
+	ErrCodeCloudLeaseExpired      ErrorCode = "E_CLOUD_LEASE_EXPIRED"
 	ErrCodeInternalPanic          ErrorCode = "E_INTERNAL_PANIC"
 	ErrCodeInternal               ErrorCode = "E_INTERNAL"
 )
@@ -163,7 +169,8 @@ func OutcomeForErrorCode(code ErrorCode) string {
 		return "ok"
 	case ErrCodeModeDenied, ErrCodePathJail, ErrCodeGitInternal, ErrCodeSensitivePath, ErrCodeCmdAllowlist, ErrCodeCategoryDenied, ErrCodeBaselineImmutable, ErrCodeHeadImmutable, ErrCodeSessionMismatch, ErrCodeProtectedBranch,
 		ErrCodeRemoteConfigDisabled, ErrCodeConfigImmutable, ErrCodeConfigProposalReq, ErrCodeSecretPolicyBlocked,
-		ErrCodeToolchainInstallDenied, ErrCodeGitActionDenied, ErrCodePublishDenied:
+		ErrCodeToolchainInstallDenied, ErrCodeGitActionDenied, ErrCodePublishDenied,
+		ErrCodeActionUntrusted, ErrCodeActionHashMismatch:
 		return "denied"
 	default:
 		return "tool_is_error"
@@ -207,6 +214,10 @@ func SecurityDenialReason(code ErrorCode) string {
 		return "git_action_denied"
 	case ErrCodePublishDenied:
 		return "publish_denied"
+	case ErrCodeActionUntrusted:
+		return "action_untrusted"
+	case ErrCodeActionHashMismatch:
+		return "action_hash_mismatch"
 	default:
 		return ""
 	}

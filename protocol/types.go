@@ -274,6 +274,7 @@ type AgentSummary struct {
 	HardwareSummary      *HardwareSummary            `json:"hardware_summary,omitempty"`
 	NodeLabels           map[string]string           `json:"node_labels,omitempty"`
 	WorkerStatus         *WorkerStatus               `json:"worker_status,omitempty"`
+	UpdateStatus         *UpdateStatusSummary        `json:"update_status,omitempty"`
 	Version              string                      `json:"version"`
 	ID                   string                      `json:"id"`
 	MaxMode              string                      `json:"max_mode"`
@@ -294,6 +295,7 @@ type AgentSummary struct {
 	AllowedCommands      []string                    `json:"allowed_commands,omitempty"`
 	Plugins              []string                    `json:"plugins,omitempty"`
 	PluginTools          []PluginToolSummary         `json:"plugin_tools,omitempty"`
+	ActionDescriptors    []ActionDescriptor          `json:"action_descriptors,omitempty"`
 	Tags                 []string                    `json:"tags,omitempty"`
 	HealthSnapshot       []HealthSnapshotItem        `json:"health_snapshot,omitempty"`
 	Projects             []ProjectSummary            `json:"projects,omitempty"`
@@ -357,6 +359,7 @@ type DeviceTokenResponse struct {
 type AgentHeartbeatRequest struct {
 	NodeLabels          map[string]string           `json:"node_labels,omitempty"`
 	WorkerStatus        *WorkerStatus               `json:"worker_status,omitempty"`
+	UpdateStatus        *UpdateStatusSummary        `json:"update_status,omitempty"`
 	Dependencies        map[string]DependencyHealth `json:"dependencies,omitempty"`
 	HardwareSummary     *HardwareSummary            `json:"hardware_summary,omitempty"`
 	Version             string                      `json:"version,omitempty"`
@@ -368,6 +371,7 @@ type AgentHeartbeatRequest struct {
 	RunState            AgentRunState               `json:"run_state,omitempty"`
 	HealthSnapshot      []HealthSnapshotItem        `json:"health_snapshot,omitempty"`
 	PluginTools         []PluginToolSummary         `json:"plugin_tools,omitempty"`
+	ActionDescriptors   []ActionDescriptor          `json:"action_descriptors,omitempty"`
 	Workspaces          []WorkspaceBrief            `json:"workspaces,omitempty"`
 	InFlightCallIDs     []string                    `json:"in_flight_call_ids,omitempty"`
 	RunningTaskIDs      []string                    `json:"running_task_ids,omitempty"`

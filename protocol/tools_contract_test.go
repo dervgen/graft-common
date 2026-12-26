@@ -1,6 +1,10 @@
 package protocol
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/dervgen/graft-common/toolspec"
+)
 
 func TestToolsContractValidAndInvariants(t *testing.T) {
 	c, err := LoadToolContract()
@@ -25,8 +29,8 @@ func TestToolsContractValidAndInvariants(t *testing.T) {
 		}
 		seen[tool.Name] = tool
 	}
-	if agentCount != 51 || connectorCount != 2 {
-		t.Fatalf("unexpected active tool counts: agent=%d connector=%d (want 51/2)", agentCount, connectorCount)
+	if agentCount != 53 || connectorCount != 2 {
+		t.Fatalf("unexpected active tool counts: agent=%d connector=%d (want 53/2)", agentCount, connectorCount)
 	}
 	for _, legacy := range []string{"run_command", "ssh_exec", "colab_exec"} {
 		if _, exists := seen[legacy]; exists {
@@ -36,10 +40,56 @@ func TestToolsContractValidAndInvariants(t *testing.T) {
 	for _, required := range []string{
 		"inspect_file", "run_tests", "run_check", "format_code", "build_project",
 		"run_recipe", "manage_deps", "run_custom", "task_status", "task_cancel",
-		"ssh_run_task", "colab_run_task",
+		"ssh_run_task", "colab_run_task", "list_actions", "run_action",
 	} {
 		if _, ok := seen[required]; !ok {
 			t.Fatalf("missing semantic tool %q in tools.json", required)
+		}
+	}
+	if got := seen["list_actions"]; got.RequiredMode != "read" || got.DefaultTier != "A" || !got.ReadOnly || got.Destructive || !got.Idempotent {
+		t.Errorf("list_actions contract mismatch: %+v", got)
+	}
+	if got := seen["run_action"]; got.RequiredMode != "exec" || got.DefaultTier != "B" || got.ReadOnly || !got.Destructive || got.Idempotent {
+		t.Errorf("run_action contract mismatch: %+v", got)
+	}
+	if !IsIdempotentTool("list_actions") {
+		t.Errorf("list_actions must be classified as idempotent")
+	}
+	if IsIdempotentTool("run_action") {
+		t.Errorf("run_action must not be classified as idempotent")
+	}
+
+	// TC-CMN-04: verify 1:1 parity between protocol/tools.json agent tools and toolspec full catalog.
+	fullSpecs := toolspec.CatalogWithCapabilityOptions(toolspec.CapabilityPolicy{
+		AllowMCPFork:    true,
+		AllowMCPGitHub:  true,
+		AllowMCPInitEnv: true,
+		AllowMCPSSH:     true,
+		AllowMCPColab:   true,
+		AllowMCPFleet:   true,
+	})
+	if len(fullSpecs) != agentCount {
+		t.Fatalf("toolspec catalog len (%d) != tools.json agent count (%d)", len(fullSpecs), agentCount)
+	}
+	specNames := make(map[string]toolspec.ToolSpec, len(fullSpecs))
+	for _, sp := range fullSpecs {
+		specNames[sp.Name] = sp
+		ct, ok := seen[sp.Name]
+		if !ok || ct.Scope != "agent" {
+			t.Fatalf("toolspec tool %q missing from protocol/tools.json with scope=agent", sp.Name)
+		}
+		if ct.RequiredMode != string(sp.RequiredMode) {
+			t.Errorf("tool %q mode drift: tools.json=%q toolspec=%q", sp.Name, ct.RequiredMode, sp.RequiredMode)
+		}
+		if ct.Title != sp.Annotations.Title {
+			t.Errorf("tool %q title drift: tools.json=%q toolspec=%q", sp.Name, ct.Title, sp.Annotations.Title)
+		}
+	}
+	for _, ct := range c.ActiveTools {
+		if ct.Scope == "agent" {
+			if _, ok := specNames[ct.Name]; !ok {
+				t.Errorf("tools.json agent tool %q missing from toolspec catalog", ct.Name)
+			}
 		}
 	}
 	if got := seen["github_merge_pr"].EffectiveRiskTier(SandboxLinuxBwrap); got != "C" {
