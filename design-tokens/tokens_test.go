@@ -136,3 +136,19 @@ func TestDesignTokensSchemaAndWCAGContrast(t *testing.T) {
 		}
 	}
 }
+
+func TestProtocolDesignTokensParity(t *testing.T) {
+	src, err := os.ReadFile("tokens.json")
+	if err != nil {
+		t.Fatalf("read tokens.json: %v", err)
+	}
+	dst, err := os.ReadFile("../protocol/design-tokens.json")
+	if err != nil {
+		t.Fatalf("read ../protocol/design-tokens.json: %v", err)
+	}
+	normSrc := strings.ReplaceAll(string(src), "\r\n", "\n")
+	normDst := strings.ReplaceAll(string(dst), "\r\n", "\n")
+	if normSrc != normDst {
+		t.Fatalf("protocol/design-tokens.json drifted from design-tokens/tokens.json; run: node design-tokens/gen-tokens.mjs --write")
+	}
+}

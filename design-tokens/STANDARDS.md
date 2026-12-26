@@ -18,12 +18,12 @@
 ## 2. `UI-01` 设计令牌单一事实源（SSOT）
 
 1. **唯一权威源**：`graft-common/design-tokens/tokens.json`（Schema v1）。
-   - **Graft 产品家族**（`graft-server` 控制台与 OOB/OAuth 页、`graft-client` 桌面端与 Chrome 扩展、`somlab-site/graft`）：统一锁定 **Tecton Indigo**（Light `#4f46e5` / Hover `#4338ca` / Pressed `#3730a3` / Subtle `#eef0ff` / Ink `#4338ca` / On `#ffffff`；Dark `#5258e2` / Hover `#4349cc` / Pressed `#3730a3` / Subtle `#20234d` / Ink `#8e96ff` / On `#ffffff`）。
+   - **Graft 产品家族**（`graft-server` 控制台与 OOB/OAuth 页、`graft-client` 桌面端与 Chrome 扩展、`somlab-site/graft`）：统一锁定 **Tecton Indigo**（Light `#4f46e5` / Hover `#4338ca` / Pressed `#3730a3` / Subtle `#eef0ff` / Ink `#4338ca` / On `#ffffff`；Dark `#5258e2` / Hover `#5d63ea` / Pressed `#4349cc` / Subtle `#20234d` / Ink `#8e96ff` / On `#ffffff`）。
    - **SomLab 官网**（`somlab-site/somlab`）：通过 `brands.somlab` 保留编辑室暖纸与深青身份（Warm Paper `#f6f7f4` / Deep Teal `#0f766e` light & `#14b8a6` dark）。
 2. **禁止手动编辑生成物**：下列文件一律由 `node design-tokens/gen-tokens.mjs --write` 生成，发现需求变更必须先改 `tokens.json`，再同步下游仓库：
-   - `graft-common/design-tokens/generated/*`
-   - `graft-server/internal/protocol/design-tokens.json`、`internal/agenthub/oob_tokens_gen.go`、`internal/auth/oauth_tokens_gen.go`
-   - `graft-client/protocol/design-tokens.json`、`desktop/src/tokens.generated.css`、`extensions/graft-web-plugin/sidepanel/tokens.generated.css`
+   - `graft-common/design-tokens/generated/*`、`graft-common/protocol/design-tokens.json`
+   - `graft-server/internal/agenthub/oob_tokens_gen.go`、`internal/auth/oauth_tokens_gen.go`
+   - `graft-client/desktop/src/tokens.generated.css`、`extensions/graft-web-plugin/sidepanel/tokens.generated.css`
    - `somlab-site/design-tokens.json`、`graft/tokens.css`、`somlab/tokens.css`
 3. **生成器零硬编码**：`gen-tokens.mjs` 自身不得硬编码色值（例如按钮按压/悬停态须引用 `tokens.json` 中的 `surface_active` 等语义字段）。
 
@@ -108,7 +108,7 @@
 
 | 范围 | 必跑命令 | 校验内容 |
 |---|---|---|
-| 跨仓令牌漂移 | `node graft-common/design-tokens/gen-tokens.mjs --check --server ../graft-server --client ../graft-client --site ../somlab-site` | 全部 15 个同步/生成文件零漂移 |
+| 跨仓令牌漂移 | `node graft-common/design-tokens/gen-tokens.mjs --check --server ../graft-server --client ../graft-client --site ../somlab-site` | 全部 14 个同步/生成文件零漂移 |
 | `graft-common` | `go test ./design-tokens/...` | Schema 完整性、Tecton 参考锁、WCAG AA 对比度 |
 | `graft-server` (Go) | `go test ./internal/agenthub/... ./internal/auth/...` | `TestDesignTokensSSOTParity` + `TestSecretSetupPagesUseUnifiedOOBLayout` |
 | `graft-server` (Web) | `cd web && pnpm run typecheck && pnpm run lint && pnpm run test` | `strictInlineStyles`、零裸 hex、`design-tokens.test.ts`、`tecton-ui-compliance.test.tsx` |

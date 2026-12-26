@@ -265,6 +265,7 @@ const oauthThemeVarsCSS = \`:root{color-scheme:dark light;--bg:${g.dark.bg};--su
 
 const outputs = [];
 // Local generated reference outputs inside graft-common
+outputs.push([path.join(__dirname, "../protocol/design-tokens.json"), tokensRaw]);
 outputs.push([path.join(__dirname, "generated/desktop-tokens.css"), genDesktopCSS()]);
 outputs.push([path.join(__dirname, "generated/plugin-tokens.css"), genPluginCSS()]);
 outputs.push([path.join(__dirname, "generated/site-graft-tokens.css"), genSiteGraftCSS()]);
@@ -273,12 +274,10 @@ outputs.push([path.join(__dirname, "generated/agenthub/oob_tokens_gen.go"), genG
 outputs.push([path.join(__dirname, "generated/auth/oauth_tokens_gen.go"), genGoOAuthTokens()]);
 
 if (serverDir) {
-  outputs.push([path.join(serverDir, "internal/protocol/design-tokens.json"), tokensRaw]);
   outputs.push([path.join(serverDir, "internal/agenthub/oob_tokens_gen.go"), genGoOOBTokens()]);
   outputs.push([path.join(serverDir, "internal/auth/oauth_tokens_gen.go"), genGoOAuthTokens()]);
 }
 if (clientDir) {
-  outputs.push([path.join(clientDir, "protocol/design-tokens.json"), tokensRaw]);
   outputs.push([path.join(clientDir, "desktop/src/tokens.generated.css"), genDesktopCSS()]);
   outputs.push([path.join(clientDir, "extensions/graft-web-plugin/sidepanel/tokens.generated.css"), genPluginCSS()]);
 }
