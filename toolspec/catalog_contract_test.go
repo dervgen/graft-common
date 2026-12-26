@@ -14,7 +14,6 @@ func TestCatalogWithCapabilityOptionsInvariants(t *testing.T) {
 		{AllowMCPFork: true},
 		{AllowMCPGitHub: true, AllowMCPGitHubRead: &tTrue, AllowMCPGitHubWrite: &tTrue},
 		{AllowMCPFork: true, AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true, AllowMCPFleet: true},
-		{AllowMCPFork: true, AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true, AllowMCPFleet: true, AllowLegacyRunCommand: true},
 	}
 	for idx, pol := range allPolicies {
 		specs := CatalogWithCapabilityOptions(pol)

@@ -38,44 +38,44 @@ var (
 
 // ReviewRepoEntry tracks per-repository audit progress and reviewed commit SHA.
 type ReviewRepoEntry struct {
+	UpdatedAt    time.Time `json:"updated_at,omitzero"`
 	Repo         string    `json:"repo"`
 	WorkspaceID  string    `json:"workspace_id,omitempty"`
-	Status       string    `json:"status"` // pending|in_progress|reviewed|skipped|blocked
+	Status       string    `json:"status"`
 	ReviewedSHA  string    `json:"reviewed_sha,omitempty"`
 	LatestSHA    string    `json:"latest_sha,omitempty"`
 	Summary      string    `json:"summary,omitempty"`
 	ReviewerNote string    `json:"reviewer_note,omitempty"`
 	Tags         []string  `json:"tags,omitempty"`
-	UpdatedAt    time.Time `json:"updated_at,omitzero"`
 }
 
 // ReviewFinding captures one structured audit finding tied to repository evidence.
 type ReviewFinding struct {
-	ID             string    `json:"id"`
-	Repo           string    `json:"repo"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	Recommendation string    `json:"recommendation,omitempty"`
 	WorkspaceID    string    `json:"workspace_id,omitempty"`
-	Severity       string    `json:"severity"` // P0|P1|P2|P3
-	Category       string    `json:"category"` // arch|security|quality|debt|docs|deps|perf|test
+	Severity       string    `json:"severity"`
+	Category       string    `json:"category"`
 	Path           string    `json:"path,omitempty"`
-	Line           int       `json:"line,omitempty"`
 	Title          string    `json:"title"`
 	Evidence       string    `json:"evidence,omitempty"`
-	Recommendation string    `json:"recommendation,omitempty"`
-	Status         string    `json:"status"` // open|fixed|wontfix|issue_filed
+	ID             string    `json:"id"`
+	Status         string    `json:"status"`
 	IssueURL       string    `json:"issue_url,omitempty"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	Repo           string    `json:"repo"`
+	Line           int       `json:"line,omitempty"`
 }
 
 // ReviewCampaign persists cross-conversation, cross-repo audit state outside git working trees.
 type ReviewCampaign struct {
+	CreatedAt time.Time         `json:"created_at"`
+	UpdatedAt time.Time         `json:"updated_at"`
 	ID        string            `json:"id"`
 	Title     string            `json:"title"`
 	Goal      string            `json:"goal,omitempty"`
 	FleetID   string            `json:"fleet_id,omitempty"`
 	Repos     []ReviewRepoEntry `json:"repos,omitempty"`
 	Findings  []ReviewFinding   `json:"findings,omitempty"`
-	CreatedAt time.Time         `json:"created_at"`
-	UpdatedAt time.Time         `json:"updated_at"`
 }
 
 // ReviewRepoUpdate specifies partial updates for one repository entry in a campaign.
@@ -96,37 +96,37 @@ type ReviewBatchItem struct {
 	Status         string   `json:"status"`
 	ReviewedSHA    string   `json:"reviewed_sha,omitempty"`
 	LatestSHA      string   `json:"latest_sha,omitempty"`
-	Drifted        bool     `json:"drifted,omitempty"`
 	DriftedFromSHA string   `json:"drifted_from_sha,omitempty"`
 	Tags           []string `json:"tags,omitempty"`
+	Drifted        bool     `json:"drifted,omitempty"`
 }
 
 // ReviewSummary provides a compact cross-repo rollup that fits comfortably in one LLM turn.
 type ReviewSummary struct {
-	ID                 string                    `json:"id"`
+	UpdatedAt          time.Time                 `json:"updated_at"`
+	SeverityCounts     map[string]int            `json:"severity_counts"`
+	StatusCounts       map[string]int            `json:"status_counts"`
+	SeverityByCategory map[string]map[string]int `json:"severity_by_category,omitempty"`
+	CategoryCounts     map[string]int            `json:"category_counts"`
+	OpenSeverityCounts map[string]int            `json:"open_severity_counts,omitempty"`
 	Title              string                    `json:"title"`
 	FleetID            string                    `json:"fleet_id,omitempty"`
-	TotalRepos         int                       `json:"total_repos"`
-	StatusCounts       map[string]int            `json:"status_counts"`
-	DriftedCount       int                       `json:"drifted_count"`
+	ID                 string                    `json:"id"`
 	DriftedRepos       []string                  `json:"drifted_repos,omitempty"`
-	TotalFindings      int                       `json:"total_findings"`
-	OpenFindings       int                       `json:"open_findings"`
-	SeverityCounts     map[string]int            `json:"severity_counts"`
-	OpenSeverityCounts map[string]int            `json:"open_severity_counts,omitempty"`
-	CategoryCounts     map[string]int            `json:"category_counts"`
-	SeverityByCategory map[string]map[string]int `json:"severity_by_category,omitempty"`
 	OpenP0P1           []ReviewFinding           `json:"open_p0_p1,omitempty"`
-	UpdatedAt          time.Time                 `json:"updated_at"`
+	OpenFindings       int                       `json:"open_findings"`
+	TotalFindings      int                       `json:"total_findings"`
+	DriftedCount       int                       `json:"drifted_count"`
+	TotalRepos         int                       `json:"total_repos"`
 }
 
 // ReviewStore persists review campaigns atomically under <DataDir>/state/reviews/<id>.json
 // (or in memory when dir is empty).
 type ReviewStore struct {
-	mu    sync.Mutex
-	dir   string
 	mem   map[string]ReviewCampaign
 	nowFn func() time.Time
+	dir   string
+	mu    sync.Mutex
 }
 
 // NewReviewStore initializes a ReviewStore backed by dir (or memory-only if dir == "").
@@ -876,8 +876,8 @@ func SelectNextReviewBatch(c ReviewCampaign, batchSize int, latestByKey map[stri
 	tagFilter = strings.ToLower(strings.TrimSpace(tagFilter))
 
 	type candidate struct {
-		prio int
 		item ReviewBatchItem
+		prio int
 	}
 	var cands []candidate
 	for _, r := range c.Repos {

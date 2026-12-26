@@ -27,21 +27,21 @@ const (
 
 // ConflictHunk describes the 1-based line range of a Git conflict marker block.
 type ConflictHunk struct {
+	OursLabel     string `json:"ours_label,omitempty"`
+	TheirsLabel   string `json:"theirs_label,omitempty"`
 	StartLine     int    `json:"start_line"`
 	SeparatorLine int    `json:"separator_line,omitempty"`
 	EndLine       int    `json:"end_line,omitempty"`
-	OursLabel     string `json:"ours_label,omitempty"`
-	TheirsLabel   string `json:"theirs_label,omitempty"`
 	Unclosed      bool   `json:"unclosed,omitempty"`
 }
 
 // ConflictScanReport summarizes conflict markers inside a workspace file.
 type ConflictScanReport struct {
+	Hunks          []ConflictHunk
+	MarkerCount    int
 	FileExists     bool
 	Binary         bool
 	ScanTruncated  bool
-	MarkerCount    int
-	Hunks          []ConflictHunk
 	HunksTruncated bool
 }
 

@@ -4,11 +4,8 @@ import "strings"
 
 // Industry-standard development semantic group identifiers (RFC-0027).
 // DevUmbrellaGroup ("dev") expands to all 9 DevSubGroup* identifiers.
-// LegacyVCSGroupAlias ("vcs") remains a backward-compatible alias expanding
-// to DevSubGroupVCS and DevSubGroupWorkflow.
 const (
-	DevUmbrellaGroup    = "dev"
-	LegacyVCSGroupAlias = "vcs"
+	DevUmbrellaGroup = "dev"
 
 	DevSubGroupEnv      = "dev.env"
 	DevSubGroupDeps     = "dev.deps"
@@ -16,7 +13,7 @@ const (
 	DevSubGroupTest     = "dev.test"
 	DevSubGroupQuality  = "dev.quality"
 	DevSubGroupVCS      = "dev.vcs"
-	DevSubGroupWorkflow = "dev.workflow"
+	DevSubGroupWorkflow = "dev.workflow" //nolint:gosec // G101: semantic group identifier, not a credential
 	DevSubGroupRelease  = "dev.release"
 	DevSubGroupDiag     = "dev.diag"
 )
@@ -24,6 +21,7 @@ const (
 // CommandCategory classifies a local execution command by SDLC intent and risk boundary.
 type CommandCategory string
 
+// Canonical CommandCategory values.
 const (
 	CategoryEnv      CommandCategory = "env"
 	CategoryDeps     CommandCategory = "deps"
@@ -115,20 +113,17 @@ func AllDevSubGroups() []DevSubGroupInfo {
 	}
 }
 
-// ExpandDevGroupAlias resolves "dev", "vcs", or an individual "dev.<subcat>" ID
+// ExpandDevGroupAlias resolves "dev" or an individual "dev.<subcat>" ID
 // into its canonical dev sub-group IDs.
 func ExpandDevGroupAlias(raw string) ([]string, bool) {
 	id := strings.ToLower(strings.TrimSpace(raw))
-	switch id {
-	case DevUmbrellaGroup:
+	if id == DevUmbrellaGroup {
 		subs := AllDevSubGroups()
 		out := make([]string, 0, len(subs))
 		for _, s := range subs {
 			out = append(out, s.ID)
 		}
 		return out, true
-	case LegacyVCSGroupAlias:
-		return []string{DevSubGroupVCS, DevSubGroupWorkflow}, true
 	}
 	for _, s := range AllDevSubGroups() {
 		if id == s.ID {
@@ -259,10 +254,10 @@ func FindMirrorEcosystem(id string) (MirrorEcosystemSpec, bool) {
 type ReleaseTargetSpec struct {
 	ID              string `json:"id"`
 	DisplayName     string `json:"display_name"`
-	DefaultDryRun   bool   `json:"default_dry_run"`
-	RequiresConfirm bool   `json:"requires_confirm"`
 	HostCredential  string `json:"host_credential"`
 	Description     string `json:"description"`
+	DefaultDryRun   bool   `json:"default_dry_run"`
+	RequiresConfirm bool   `json:"requires_confirm"`
 }
 
 // CuratedReleaseTargets returns the canonical list of release targets supported by

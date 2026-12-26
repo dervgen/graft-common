@@ -119,11 +119,15 @@ func TestStripSecretsForPersistencePassesValidateNoSecrets(t *testing.T) {
 	if _, exists := stripped["private_key"]; exists {
 		t.Fatalf("expected forbidden key private_key deleted, got %#v", stripped)
 	}
-	labels := stripped["labels"].([]any)
+	labels, ok := stripped["labels"].([]any)
+	if !ok || len(labels) < 3 {
+		t.Fatalf("expected labels slice of len>=3, got %#v", stripped["labels"])
+	}
 	if labels[0] != "ok" {
 		t.Fatalf("expected non-secret label preserved, got %v", labels[0])
 	}
-	if strings.Contains(labels[1].(string), "pass") {
+	lbl1, ok := labels[1].(string)
+	if !ok || strings.Contains(lbl1, "pass") {
 		t.Fatalf("expected URL password stripped, got %v", labels[1])
 	}
 	if labels[2] != RedactedPlaintextPlaceholder {

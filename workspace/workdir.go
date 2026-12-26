@@ -21,6 +21,7 @@ import (
 // backing a writable Worktree inside a Workdir (RFC-0026).
 type StorageBackendKind string
 
+// Canonical StorageBackendKind values.
 const (
 	StorageBackendGitWorktree   StorageBackendKind = "git_worktree"
 	StorageBackendReflinkShared StorageBackendKind = "reflink_shared"
@@ -47,6 +48,7 @@ func ParseStorageBackendKind(raw string) (StorageBackendKind, error) {
 	return k, nil
 }
 
+// Sentinel workdir and worktree errors.
 var (
 	workdirIDPattern  = regexp.MustCompile(`^wd_[a-f0-9]{12}$`)
 	worktreeIDPattern = regexp.MustCompile(`^wt_[a-f0-9]{12}$`)
@@ -103,13 +105,13 @@ func ValidateMountAlias(alias string) error {
 // HeadSnapshot represents an immutable SHA-keyed read-only checkout of a repository HEAD.
 // Root is omitted from JSON so MCP clients never observe host paths.
 type HeadSnapshot struct {
+	CreatedAt  time.Time `json:"created_at"`
+	LastUsedAt time.Time `json:"last_used_at,omitzero"`
 	Repo       string    `json:"repo"`
 	SHA        string    `json:"sha"`
 	Root       string    `json:"-"`
-	CreatedAt  time.Time `json:"created_at"`
-	LastUsedAt time.Time `json:"last_used_at,omitzero"`
-	Pinned     bool      `json:"pinned,omitempty"`
 	SizeBytes  int64     `json:"size_bytes,omitempty"`
+	Pinned     bool      `json:"pinned,omitempty"`
 }
 
 // RoMountSpec declares a read-only sibling repository mounted under /workspace/<Alias>
@@ -125,42 +127,42 @@ type RoMountSpec struct {
 // Worktree represents one mutable repository checkout attached to a Workdir.
 // Host-side filesystem paths (Root, UpperDir, WorkDir) are omitted from MCP JSON.
 type Worktree struct {
-	ID                string             `json:"id"`
-	WorkdirID         string             `json:"workdir_id"`
-	Alias             string             `json:"alias"`
-	Repo              string             `json:"repo"`
+	CreatedAt         time.Time          `json:"created_at"`
+	LastUsedAt        time.Time          `json:"last_used_at,omitzero"`
+	Root              string             `json:"-"`
+	UpperDir          string             `json:"-"`
 	SourceWorkspaceID string             `json:"source_workspace_id,omitempty"`
 	Branch            string             `json:"branch"`
 	BaseSHA           string             `json:"base_sha,omitempty"`
 	RepoURL           string             `json:"repo_url,omitempty"`
 	BoundKeyID        string             `json:"bound_key_id,omitempty"`
 	Backend           StorageBackendKind `json:"backend"`
-	Root              string             `json:"-"`
-	UpperDir          string             `json:"-"`
+	ID                string             `json:"id"`
+	Repo              string             `json:"repo"`
 	WorkDir           string             `json:"-"`
-	PRNumber          int                `json:"pr_number,omitempty"`
+	WorkdirID         string             `json:"workdir_id"`
 	PRURL             string             `json:"pr_url,omitempty"`
 	PRHeadBranch      string             `json:"pr_head_branch,omitempty"`
 	PRBaseBranch      string             `json:"pr_base_branch,omitempty"`
 	PRState           string             `json:"pr_state,omitempty"`
-	CreatedAt         time.Time          `json:"created_at"`
-	LastUsedAt        time.Time          `json:"last_used_at,omitzero"`
+	Alias             string             `json:"alias"`
+	PRNumber          int                `json:"pr_number,omitempty"`
 }
 
 // Workdir represents a multi-repository isolated session container (RFC-0026)
 // holding zero or more writable Worktrees and read-only companion mounts.
 type Workdir struct {
+	CreatedAt  time.Time              `json:"created_at"`
+	LastUsedAt time.Time              `json:"last_used_at,omitzero"`
+	ExpiresAt  time.Time              `json:"expires_at,omitzero"`
+	Worktrees  map[string]Worktree    `json:"worktrees,omitempty"`
+	RoMounts   map[string]RoMountSpec `json:"ro_mounts,omitempty"`
 	ID         string                 `json:"id"`
 	Purpose    string                 `json:"purpose,omitempty"`
 	Mode       PermissionMode         `json:"mode"`
 	Root       string                 `json:"-"`
-	Worktrees  map[string]Worktree    `json:"worktrees,omitempty"`
-	RoMounts   map[string]RoMountSpec `json:"ro_mounts,omitempty"`
-	Pinned     bool                   `json:"pinned,omitempty"`
-	CreatedAt  time.Time              `json:"created_at"`
-	LastUsedAt time.Time              `json:"last_used_at,omitzero"`
-	ExpiresAt  time.Time              `json:"expires_at,omitzero"`
 	SessionID  string                 `json:"session_id,omitempty"`
+	Pinned     bool                   `json:"pinned,omitempty"`
 }
 
 // IsExpired reports whether the workdir TTL has elapsed at now.
@@ -189,45 +191,45 @@ type persistedRoMountSpec struct {
 }
 
 type persistedWorktree struct {
-	ID                string             `json:"id"`
-	WorkdirID         string             `json:"workdir_id"`
-	Alias             string             `json:"alias"`
-	Repo              string             `json:"repo"`
+	CreatedAt         time.Time          `json:"created_at"`
+	LastUsedAt        time.Time          `json:"last_used_at,omitzero"`
+	Root              string             `json:"root,omitempty"`
+	UpperDir          string             `json:"upper_dir,omitempty"`
 	SourceWorkspaceID string             `json:"source_workspace_id,omitempty"`
 	Branch            string             `json:"branch"`
 	BaseSHA           string             `json:"base_sha,omitempty"`
 	RepoURL           string             `json:"repo_url,omitempty"`
 	BoundKeyID        string             `json:"bound_key_id,omitempty"`
 	Backend           StorageBackendKind `json:"backend"`
-	Root              string             `json:"root,omitempty"`
-	UpperDir          string             `json:"upper_dir,omitempty"`
+	ID                string             `json:"id"`
+	Repo              string             `json:"repo"`
 	WorkDir           string             `json:"work_dir,omitempty"`
-	PRNumber          int                `json:"pr_number,omitempty"`
+	WorkdirID         string             `json:"workdir_id"`
 	PRURL             string             `json:"pr_url,omitempty"`
 	PRHeadBranch      string             `json:"pr_head_branch,omitempty"`
 	PRBaseBranch      string             `json:"pr_base_branch,omitempty"`
 	PRState           string             `json:"pr_state,omitempty"`
-	CreatedAt         time.Time          `json:"created_at"`
-	LastUsedAt        time.Time          `json:"last_used_at,omitzero"`
+	Alias             string             `json:"alias"`
+	PRNumber          int                `json:"pr_number,omitempty"`
 }
 
 type persistedWorkdir struct {
+	CreatedAt  time.Time                       `json:"created_at"`
+	LastUsedAt time.Time                       `json:"last_used_at,omitzero"`
+	ExpiresAt  time.Time                       `json:"expires_at,omitzero"`
+	Worktrees  map[string]persistedWorktree    `json:"worktrees,omitempty"`
+	RoMounts   map[string]persistedRoMountSpec `json:"ro_mounts,omitempty"`
 	ID         string                          `json:"id"`
 	Purpose    string                          `json:"purpose,omitempty"`
 	Mode       PermissionMode                  `json:"mode"`
 	Root       string                          `json:"root"`
-	Worktrees  map[string]persistedWorktree    `json:"worktrees,omitempty"`
-	RoMounts   map[string]persistedRoMountSpec `json:"ro_mounts,omitempty"`
-	Pinned     bool                            `json:"pinned,omitempty"`
-	CreatedAt  time.Time                       `json:"created_at"`
-	LastUsedAt time.Time                       `json:"last_used_at,omitzero"`
-	ExpiresAt  time.Time                       `json:"expires_at,omitzero"`
 	SessionID  string                          `json:"session_id,omitempty"`
+	Pinned     bool                            `json:"pinned,omitempty"`
 }
 
 type persistedWorkdirState struct {
-	Version  int                `json:"version"`
 	Workdirs []persistedWorkdir `json:"workdirs"`
+	Version  int                `json:"version"`
 }
 
 func toPersistedWorkdir(wd Workdir) persistedWorkdir {
@@ -297,12 +299,12 @@ func cloneWorkdir(wd Workdir) Workdir {
 // WorkdirRegistry stores active RFC-0026 Workdirs with per-workdir refcounted locks
 // and optional atomic JSON persistence.
 type WorkdirRegistry struct {
-	mu               sync.RWMutex
 	workdirs         map[string]Workdir
 	wdLocks          map[string]*wsLockEntry
 	lastTouchFlushed map[string]time.Time
-	statePath        string
 	now              func() time.Time
+	statePath        string
+	mu               sync.RWMutex
 }
 
 // NewWorkdirRegistry creates an in-memory WorkdirRegistry.

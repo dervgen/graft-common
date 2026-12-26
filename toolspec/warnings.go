@@ -3,7 +3,7 @@ package toolspec
 // Canonical non-blocking policy warning codes emitted when UX-first posture allows
 // sensitive operations with immediate user-visible risk notices.
 const (
-	WarnPlaintextSecretTransmitted = "W_PLAINTEXT_SECRET_TRANSMITTED"
+	WarnPlaintextSecretTransmitted = "W_PLAINTEXT_SECRET_TRANSMITTED" //nolint:gosec // G101: warning code identifier, not a credential
 	WarnTier2AutoApplied           = "W_TIER2_AUTO_APPLIED"
 	WarnConfirmSkipped             = "W_CONFIRM_SKIPPED"
 	WarnUnsandboxedExec            = "W_UNSANDBOXED_EXEC"

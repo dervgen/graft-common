@@ -10,6 +10,7 @@ const Domain = "graft.somlab.top"
 // Schema is the preconfigured Graft label schema backed by solum/core/nodelabels.
 var Schema = solumlabels.NewSchema(Domain)
 
+// Node label length and selector bounds mirrored from solum/core/nodelabels.
 const (
 	MaxLabels        = solumlabels.MaxLabels
 	MaxPrefixLen     = solumlabels.MaxPrefixLen
@@ -48,21 +49,38 @@ const (
 // Selector aliases solum/core/nodelabels.Selector.
 type Selector = solumlabels.Selector
 
-func StandardRoles() []string                     { return solumlabels.StandardRoles() }
-func IsStandardRole(role string) bool             { return solumlabels.IsStandardRole(role) }
-func IsSystemKey(key string) bool                 { return Schema.IsSystemKey(key) }
-func ValidateKey(key string) error                { return solumlabels.ValidateKey(key) }
-func ValidateValue(val string) error              { return solumlabels.ValidateValue(val) }
-func NormalizeSlug(s string) string               { return solumlabels.NormalizeSlug(s) }
+// StandardRoles returns the canonical set of standard node role names.
+func StandardRoles() []string { return solumlabels.StandardRoles() }
+
+// IsStandardRole reports whether role is a recognized standard node role.
+func IsStandardRole(role string) bool { return solumlabels.IsStandardRole(role) }
+
+// IsSystemKey reports whether key belongs to Graft's read-only system probe namespace.
+func IsSystemKey(key string) bool { return Schema.IsSystemKey(key) }
+
+// ValidateKey validates a Kubernetes-style label key.
+func ValidateKey(key string) error { return solumlabels.ValidateKey(key) }
+
+// ValidateValue validates a Kubernetes-style label value.
+func ValidateValue(val string) error { return solumlabels.ValidateValue(val) }
+
+// NormalizeSlug normalizes s into a lowercase DNS-label slug.
+func NormalizeSlug(s string) string { return solumlabels.NormalizeSlug(s) }
+
+// ParseSelector parses a comma-separated label selector expression.
 func ParseSelector(expr string) (Selector, error) { return solumlabels.ParseSelector(expr) }
+
+// SanitizeUserLabels validates and filters user-supplied labels under Graft's Schema.
 func SanitizeUserLabels(in map[string]string) (map[string]string, error) {
 	return Schema.SanitizeUserLabels(in)
 }
 
+// BuildHardwareLabels builds read-only hardware probe labels under Graft's Schema.
 func BuildHardwareLabels(osName, arch, sandbox string, cpuCores, memGB int, gpu bool, gpuVendor, gpuModel string) map[string]string {
 	return Schema.BuildHardwareLabels(osName, arch, sandbox, cpuCores, memGB, gpu, gpuVendor, gpuModel)
 }
 
+// MergeEffectiveLabels merges legacy tags, user labels, and authoritative system labels.
 func MergeEffectiveLabels(legacy []string, user, sys map[string]string) map[string]string {
 	return Schema.MergeEffectiveLabels(legacy, user, sys)
 }

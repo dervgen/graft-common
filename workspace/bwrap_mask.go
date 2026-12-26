@@ -10,32 +10,23 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 )
 
 // MaxSandboxSensitiveMasks bounds the number of bwrap overlay mount masks per workspace.
 const MaxSandboxSensitiveMasks = 256
 
-var bwrapSizeSupportCache sync.Map // map[string]bool
-
 // BwrapSupportsTmpfsSize reports whether the bubblewrap binary at bwrapPath supports
 // the --size flag (introduced in bubblewrap 0.7.0; Ubuntu 22.04 LTS ships 0.6.1).
-// Results are cached per bwrapPath for the lifetime of the process.
 func BwrapSupportsTmpfsSize(bwrapPath string) bool {
 	key := strings.TrimSpace(bwrapPath)
 	if key == "" {
 		key = "bwrap"
 	}
-	if cached, ok := bwrapSizeSupportCache.Load(key); ok {
-		return cached.(bool)
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	out, _ := exec.CommandContext(ctx, key, "--help").CombinedOutput()
-	supported := strings.Contains(string(out), "--size")
-	bwrapSizeSupportCache.Store(key, supported)
-	return supported
+	out, _ := exec.CommandContext(ctx, key, "--help").CombinedOutput() //nolint:gosec // G204: probing configured bwrap binary flags
+	return strings.Contains(string(out), "--size")
 }
 
 // BwrapMaskOptions configures optional safe projection behavior for bwrap sensitive masks.
@@ -69,7 +60,7 @@ func CollectSensitiveBwrapMaskArgs(wsRoot, mountTarget string, readOnly bool) ([
 
 // CollectSensitiveBwrapMaskArgsWithOptions extends CollectSensitiveBwrapMaskArgs with
 // optional safe projection behavior (such as sanitized read-only .npmrc regular files).
-func CollectSensitiveBwrapMaskArgsWithOptions(wsRoot, mountTarget string, readOnly bool, opts BwrapMaskOptions) ([]string, error) {
+func CollectSensitiveBwrapMaskArgsWithOptions(wsRoot, mountTarget string, _ bool, opts BwrapMaskOptions) ([]string, error) {
 	root, err := os.OpenRoot(wsRoot)
 	if err != nil {
 		return nil, fmt.Errorf("open workspace root for sandbox secret masking: %w", err)
@@ -165,7 +156,7 @@ func materializeSanitizedNpmrc(root *os.Root, relPath, tempDir string, idx int) 
 	}
 	sanitized, _ := SanitizeNpmrcContent(raw)
 	outPath := filepath.Join(tempDir, fmt.Sprintf("sanitized-npmrc-%d", idx))
-	if err := os.WriteFile(outPath, sanitized, 0o444); err != nil {
+	if err := os.WriteFile(outPath, sanitized, 0o600); err != nil {
 		return "", err
 	}
 	return outPath, nil

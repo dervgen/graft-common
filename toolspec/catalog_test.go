@@ -101,11 +101,7 @@ func TestCapabilityPolicyHelpers(t *testing.T) {
 		t.Fatalf("ResolveGitHubForMode(write) = (%v, %v), want (true, true)", r, w)
 	}
 	m := p.ToMap()
-	if !m["allow_mcp_fork"] || !m["allow_mcp_github"] || !m["allow_mcp_github_read"] || m["allow_mcp_github_write"] || !m["allow_mcp_initenv"] || m["allow_mcp_ssh"] || !m["allow_mcp_colab"] || !m["allow_mcp_fleet"] || m["allow_legacy_run_command"] {
+	if !m["allow_mcp_fork"] || !m["allow_mcp_github"] || !m["allow_mcp_github_read"] || m["allow_mcp_github_write"] || !m["allow_mcp_initenv"] || m["allow_mcp_ssh"] || !m["allow_mcp_colab"] || !m["allow_mcp_fleet"] {
 		t.Fatalf("unexpected ToMap(): %v", m)
-	}
-	p.AllowLegacyRunCommand = true
-	if !p.ToMap()["allow_legacy_run_command"] {
-		t.Fatalf("expected allow_legacy_run_command=true in ToMap()")
 	}
 }

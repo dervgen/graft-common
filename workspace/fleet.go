@@ -18,7 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dervgen/solum/core/atomicfile"
-	"github.com/dervgen/solum/core/envelope"
+	"github.com/dervgen/solum/core/netguard"
 )
 
 const (
@@ -54,26 +54,26 @@ type FleetRepo struct {
 // Fleet represents a named, repo-agnostic collection of repositories that can be
 // mirrored and inspected together as read-only baselines.
 type Fleet struct {
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
 	ID              string      `json:"id"`
 	Name            string      `json:"name,omitempty"`
 	Description     string      `json:"description,omitempty"`
 	SourceOrg       string      `json:"source_org,omitempty"`
 	SourceQuery     string      `json:"source_query,omitempty"`
-	IncludeArchived bool        `json:"include_archived,omitempty"`
-	ExcludeRepos    []string    `json:"exclude_repos,omitempty"`
 	DefaultRef      string      `json:"default_ref,omitempty"`
+	ExcludeRepos    []string    `json:"exclude_repos,omitempty"`
 	Repos           []FleetRepo `json:"repos,omitempty"`
-	CreatedAt       time.Time   `json:"created_at"`
-	UpdatedAt       time.Time   `json:"updated_at"`
+	IncludeArchived bool        `json:"include_archived,omitempty"`
 }
 
 // FleetStore persists fleet definitions atomically under <DataDir>/state/fleets/<id>.json
 // (or in memory when dir is empty).
 type FleetStore struct {
-	mu    sync.Mutex
-	dir   string
 	mem   map[string]Fleet
 	nowFn func() time.Time
+	dir   string
+	mu    sync.Mutex
 }
 
 // NewFleetStore initializes a FleetStore backed by dir (or memory-only if dir == "").
@@ -143,13 +143,14 @@ func NormalizeFleetRepo(defaultOwner string, in FleetRepo) (FleetRepo, error) {
 		return FleetRepo{}, fmt.Errorf("%w: repo or repo_url is required", ErrFleetInvalid)
 	}
 	if rawURL == "" {
-		if strings.Contains(rawRepo, "://") {
+		switch {
+		case strings.Contains(rawRepo, "://"):
 			rawURL = rawRepo
-		} else if strings.Count(strings.Trim(rawRepo, "/"), "/") == 1 {
+		case strings.Count(strings.Trim(rawRepo, "/"), "/") == 1:
 			rawURL = "https://github.com/" + strings.Trim(rawRepo, "/")
-		} else if strings.TrimSpace(defaultOwner) != "" && fleetSegPattern.MatchString(rawRepo) && !strings.Contains(rawRepo, "..") {
+		case strings.TrimSpace(defaultOwner) != "" && fleetSegPattern.MatchString(rawRepo) && !strings.Contains(rawRepo, ".."):
 			rawURL = "https://github.com/" + strings.TrimSpace(defaultOwner) + "/" + strings.TrimSuffix(rawRepo, ".git")
-		} else {
+		default:
 			return FleetRepo{}, fmt.Errorf("%w: repo %q must be owner/repo, HTTPS URL, or paired with source_org/default_owner", ErrFleetInvalid, rawRepo)
 		}
 	}
@@ -172,7 +173,7 @@ func NormalizeFleetRepo(defaultOwner string, in FleetRepo) (FleetRepo, error) {
 	if host == "" || strings.HasSuffix(host, ".") || strings.Contains(host, "..") || len(parts) != 2 {
 		return FleetRepo{}, fmt.Errorf("%w: repo_url %q host or path /<owner>/<repo> invalid", ErrFleetInvalid, rawURL)
 	}
-	if err := envelope.ValidateSafeHost(host); err != nil {
+	if err := netguard.ValidateSafeHost(host); err != nil {
 		return FleetRepo{}, fmt.Errorf("%w: %w in repo_url %q", ErrFleetInvalid, err, rawURL)
 	}
 	owner := parts[0]
@@ -507,12 +508,13 @@ func (s *FleetStore) upsertLocked(p string, in Fleet, preloaded *Fleet, preloade
 	var existing Fleet
 	var existed bool
 	var err error
-	if preloaded != nil {
+	switch {
+	case preloaded != nil:
 		existing = *preloaded
 		existed = preloadedExisted
-	} else if p == "" {
+	case p == "":
 		existing, existed = s.mem[in.ID]
-	} else {
+	default:
 		existing, existed, err = s.readFileLocked(in.ID)
 		if err != nil {
 			return Fleet{}, err
