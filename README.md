@@ -12,7 +12,7 @@ Generic stdlib primitives (`atomicfile`, `backoff`, `clock`, `deviceauth`, `disk
 |---|---|
 | `configspec` | Remote agent configuration risk-tier classification (`TierRead`/`TierTighten`/`TierExpand`/`TierImmutable`), RFC 7396 merge patch application, and zero-secret validation |
 | `nodelabels` | Graft-domain (`graft.somlab.top`) label validation and selector wrapper over `solum/core/nodelabels` |
-| `protocol` | Shared Console <-> Agent <-> Plugin wire contracts (`AgentSummary`, `AgentHeartbeatRequest`, `UpdateStatusSummary`, `ActionDescriptor`, `PluginToolSummary`, SSE/WebRTC framing, and embedded `tools.json` / `contract.json` SSOT) |
+| `protocol` | Shared Console <-> Agent <-> Plugin wire contracts (`AgentSummary`, `AgentHeartbeatRequest`, `UpdateStatusSummary`, `ActionDescriptor`, `PluginToolSummary`, SSE/WebRTC framing, and embedded `tools.json` / `contract.json` / `design-tokens.json` SSOT) |
 | `toolspec` | Shared MCP tool catalog (53 core tools), Top-16 `OutputSchema` definitions, RFC-0027 `dev.*` taxonomy, curated toolchain/mirror/release registries, `CapabilityPolicy`, and `ErrorCode` constants (65 codes) |
 | `workspace` | Workspace & Workdir/Worktree models, permission modes, sensitive-path checks, safe `os.OpenRoot`/`O_NOFOLLOW` helpers, `bwrap` masks, notes/fleet/review stores, and conflict detection |
 
@@ -24,9 +24,9 @@ just check   # ssot-check, fmt-check, vet, golangci-lint, test-race
 
 ## Versioning & Downstream Consumers
 
-1. Changes merge via PR to `main` and are released with SemVer tags (`vX.Y.Z`).
+1. Changes merge via PR to `main` and are released with SemVer tags (`vX.Y.Z`, current release: `v0.12.1`).
 2. Downstream repositories pin a tagged release via `go get github.com/dervgen/graft-common@vX.Y.Z`.
-3. Changes to `toolspec` must be synced with `protocol/tools.json` in `graft-server` and `graft-client` (plus extension tool lists in `graft-client`).
+3. `graft-common/protocol/tools.json` and `graft-common/protocol/design-tokens.json` are embedded SSOT artifacts consumed directly from the Go module; changes to `toolspec` must stay in sync with `graft-common/protocol/tools.json` and extension tool lists in `graft-client`.
 
 ## License
 
