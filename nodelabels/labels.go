@@ -29,6 +29,11 @@ const (
 	KeyGPU       = Domain + "/gpu"
 	KeyGPUVendor = Domain + "/gpu-vendor"
 	KeyGPUModel  = Domain + "/gpu-model"
+	// Well-known read-only platform SDK capability probe label keys (RFC-0035).
+	KeySDKXcode   = Domain + "/sdk-xcode"
+	KeySDKAndroid = Domain + "/sdk-android"
+	KeySDKFlutter = Domain + "/sdk-flutter"
+	KeySDKMSBuild = Domain + "/sdk-msbuild"
 )
 
 // Well-known optional Graft role, topology, and legacy migration label keys/prefixes.

@@ -453,7 +453,10 @@ func DefaultCatalog() []ToolSpec {
 				"type": "object",
 				"properties": map[string]any{
 					"workspace_id":     wsProp,
-					"runner":           map[string]any{"type": "string", "enum": []string{"auto", "go", "pytest", "vitest", "jest", "mocha", "pnpm", "npm", "yarn", "bun", "turbo", "cargo", "ctest", "bazel", "bazelisk", "dotnet", "gradle", "maven", "rspec", "phpunit", "dart", "flutter", "swift", "zig", "mix"}, "description": "Test runner (default 'auto' from detected project manifests; supports pnpm/npm/yarn/bun/turbo monorepo runners)."},
+					"runner":           map[string]any{"type": "string", "enum": []string{"auto", "go", "pytest", "vitest", "jest", "mocha", "pnpm", "npm", "yarn", "bun", "turbo", "cargo", "ctest", "bazel", "bazelisk", "dotnet", "msbuild", "gradle", "maven", "rspec", "phpunit", "dart", "flutter", "swift", "xcodebuild", "zig", "mix"}, "description": "Test runner (default 'auto' from detected project manifests; supports pnpm/npm/yarn/bun/turbo monorepo and iOS/macOS/Windows/Android runners)."},
+					"platform":         map[string]any{"type": "string", "enum": []string{"auto", "ios", "macos", "windows", "android", "linux", "web"}, "description": "Optional target platform for multi-platform test runners (e.g. 'ios', 'macos', 'windows', 'android')."},
+					"scheme":           map[string]any{"type": "string", "description": "Optional Xcode test scheme or Android build variant (alphanumeric, '.', '_', '-', no leading '-')."},
+					"destination":      map[string]any{"type": "string", "description": "Optional simulator/device destination or runtime target (e.g. 'platform=iOS Simulator,name=iPhone 16')."},
 					"package_filter":   map[string]any{"type": "string", "description": "Optional monorepo workspace/package selector (e.g. '@scope/pkg' for pnpm --filter, npm --workspace, yarn workspace, cargo -p, or turbo --filter)."},
 					"targets":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional package, file, or Bazel/Cargo test targets (e.g. [\"./...\"] or [\"//tests:test_core\"])."},
 					"filter":           map[string]any{"type": "string", "description": "Optional test name pattern or keyword filter (e.g. -run, -k, -t, --test_filter)."},
@@ -522,7 +525,10 @@ func DefaultCatalog() []ToolSpec {
 				"type": "object",
 				"properties": map[string]any{
 					"workspace_id":     wsProp,
-					"tool":             map[string]any{"type": "string", "enum": []string{"auto", "go", "bazel", "bazelisk", "cmake", "ninja", "meson", "cargo", "tsc", "vite", "esbuild", "pnpm", "npm", "yarn", "bun", "turbo", "dotnet", "gradle", "maven", "swift", "zig", "maturin", "nvcc"}, "description": "Build tool (default 'auto')."},
+					"tool":             map[string]any{"type": "string", "enum": []string{"auto", "go", "bazel", "bazelisk", "cmake", "ninja", "meson", "cargo", "tsc", "vite", "esbuild", "pnpm", "npm", "yarn", "bun", "turbo", "dotnet", "msbuild", "gradle", "maven", "swift", "xcodebuild", "flutter", "tauri", "zig", "maturin", "nvcc"}, "description": "Build tool (default 'auto'; supports iOS/macOS/Windows/Android native & cross-platform builders)."},
+					"platform":         map[string]any{"type": "string", "enum": []string{"auto", "ios", "macos", "windows", "android", "linux", "web"}, "description": "Optional target platform for multi-platform builds (e.g. 'ios', 'macos', 'windows', 'android')."},
+					"scheme":           map[string]any{"type": "string", "description": "Optional Xcode scheme, Android flavor/variant, or MSBuild platform target."},
+					"destination":      map[string]any{"type": "string", "description": "Optional Xcode destination, .NET RID (e.g. 'win-x64'), or Android ABI."},
 					"package_filter":   map[string]any{"type": "string", "description": "Optional monorepo workspace/package selector (e.g. '@scope/pkg' for pnpm --filter, npm --workspace, yarn workspace, cargo -p, or turbo --filter)."},
 					"targets":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional build targets or packages (e.g. [\"//...\"] or [\"./cmd/app\"])."},
 					"profile":          map[string]any{"type": "string", "enum": []string{"debug", "release"}, "description": "Optional build profile (debug or release)."},
@@ -738,7 +744,7 @@ func DefaultCatalog() []ToolSpec {
 		},
 		{
 			Name:         "package_publish",
-			Description:  "Preflight, dry-run, or publish versioned packages and registries via host-isolated credentials (Go module tag/GOPROXY warm, npm/pnpm publish with --filter & --provenance, Bazel Central Registry (BCR) module PR, PyPI/uv, crates.io, Docker/OCI; defaults to dry-run and requires Tier C confirm=true for publish).",
+			Description:  "Preflight, dry-run, or publish versioned packages, registries, and OS/App Store distributions via host-isolated credentials (Go/npm/pnpm/BCR/PyPI/crates.io/Docker plus App Store Connect, TestFlight, macOS Notarization, Google Play, Microsoft Store, WinGet, and Homebrew; defaults to dry-run and requires Tier C confirm=true for publish).",
 			RequiredMode: workspace.ModeExec,
 			Annotations: ToolAnnotations{
 				Title:           "Publish Package / Registry Release",
@@ -751,9 +757,12 @@ func DefaultCatalog() []ToolSpec {
 				"type": "object",
 				"properties": map[string]any{
 					"workspace_id":     wsProp,
-					"ecosystem":        map[string]any{"type": "string", "enum": []string{"go", "npm", "pnpm", "bcr", "pypi", "crates", "docker"}, "description": "Target release ecosystem."},
+					"ecosystem":        map[string]any{"type": "string", "enum": []string{"go", "npm", "pnpm", "bcr", "pypi", "crates", "docker", "appstore", "testflight", "macos_notarize", "google_play", "msstore", "winget", "homebrew"}, "description": "Target release ecosystem (library registry or OS/App Store channel)."},
 					"action":           map[string]any{"type": "string", "enum": []string{"preflight", "dry_run", "publish"}, "description": "Release action: preflight (read-only checks), dry_run (default safe build/pack/tag preview), or publish (requires Tier C confirm=true)."},
 					"version":          map[string]any{"type": "string", "description": "Target SemVer version or tag (e.g. 'v1.8.0' or '1.8.0')."},
+					"artifact_path":    map[string]any{"type": "string", "description": "Workspace-relative artifact path for app/store ecosystems (e.g. 'build/app.ipa', 'build/app-release.aab', 'dist/App.dmg', 'dist/App.msix')."},
+					"platform":         map[string]any{"type": "string", "enum": []string{"ios", "macos", "windows", "android"}, "description": "Optional target OS platform for multi-platform app store ecosystems (e.g. 'ios' or 'macos' for appstore/testflight)."},
+					"track":            map[string]any{"type": "string", "enum": []string{"internal", "alpha", "beta", "production", "testflight"}, "description": "Optional release track/channel for app store submissions (default 'internal' for google_play, 'testflight' for testflight)."},
 					"package_filter":   map[string]any{"type": "string", "description": "Optional monorepo package selector (e.g. '@scope/pkg' for pnpm --filter publish)."},
 					"dist_tag":         map[string]any{"type": "string", "description": "Optional distribution tag (e.g. 'latest', 'next', 'beta') or Docker image tag."},
 					"access":           map[string]any{"type": "string", "enum": []string{"public", "restricted"}, "description": "Optional package visibility for scoped npm/pnpm packages."},

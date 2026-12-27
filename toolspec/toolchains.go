@@ -252,6 +252,57 @@ func BuiltinToolchains() []ToolchainSpec {
 			},
 			MinDiskMB: 300,
 		},
+		{
+			ID:            "flutter",
+			DisplayName:   "Flutter & Dart Multi-Platform SDK",
+			Description:   "Cross-platform iOS/macOS/Windows/Android/Linux/Web Flutter SDK and Dart CLI.",
+			Layer:         ToolchainLayerUserSpace,
+			RiskTier:      "B",
+			Categories:    []CommandCategory{CategoryEnv, CategoryBuild, CategoryTest, CategoryQuality},
+			ProbeBinaries: []string{"flutter", "dart"},
+			MinDiskMB:     2500,
+		},
+		{
+			ID:            "android-sdk",
+			DisplayName:   "Android SDK Command-Line & Platform Tools",
+			Description:   "Android SDK command-line tools, adb, apksigner, and bundletool for Android builds and device testing.",
+			Layer:         ToolchainLayerSystemPkg,
+			RiskTier:      "C",
+			Categories:    []CommandCategory{CategoryEnv, CategoryBuild, CategoryTest, CategoryDiag},
+			ProbeBinaries: []string{"adb", "sdkmanager", "apksigner", "bundletool"},
+			Packages: map[string][]string{
+				"apt":    {"android-sdk-platform-tools"},
+				"brew":   {"android-commandlinetools", "bundletool"},
+				"winget": {"Google.PlatformTools"},
+			},
+			MinDiskMB: 3000,
+		},
+		{
+			ID:            "apple-xcode-cli",
+			DisplayName:   "Apple Xcode Command Line Tools (macOS / iOS)",
+			Description:   "macOS/iOS native build, simulator test, signing, and notarization CLI tools (macOS hosts only).",
+			Layer:         ToolchainLayerSystemPkg,
+			RiskTier:      "C",
+			Categories:    []CommandCategory{CategoryEnv, CategoryBuild, CategoryTest, CategoryQuality},
+			ProbeBinaries: []string{"xcodebuild", "xcrun", "codesign", "swift"},
+			Packages: map[string][]string{
+				"brew": {"swiftlint", "xcbeautify"},
+			},
+			MinDiskMB: 2000,
+		},
+		{
+			ID:            "windows-app-sdk",
+			DisplayName:   "Windows Native Build & Store Packaging Tools",
+			Description:   "Windows MSBuild, Authenticode signing, MSIX packaging, WinGet, and Microsoft Store CLI tools.",
+			Layer:         ToolchainLayerSystemPkg,
+			RiskTier:      "C",
+			Categories:    []CommandCategory{CategoryEnv, CategoryBuild, CategoryTest},
+			ProbeBinaries: []string{"msbuild", "signtool", "wingetcreate", "msstore"},
+			Packages: map[string][]string{
+				"winget": {"Microsoft.VisualStudio.2022.BuildTools", "Microsoft.WingetCreate"},
+			},
+			MinDiskMB: 3500,
+		},
 	}
 }
 
