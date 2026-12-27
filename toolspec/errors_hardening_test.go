@@ -4,6 +4,7 @@ import "testing"
 
 func TestNewDeniedErrorCodesClassifiedAsSecurityDenials(t *testing.T) {
 	codes := []ErrorCode{
+		ErrCodeScopeDenied,
 		ErrCodeToolchainInstallDenied,
 		ErrCodeGitActionDenied,
 		ErrCodePublishDenied,

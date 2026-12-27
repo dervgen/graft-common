@@ -180,6 +180,7 @@ const (
 	ErrCodeKilled               ErrorCode = "E_KILLED"
 	ErrCodePlanQuotaExceeded    ErrorCode = "E_PLAN_QUOTA_EXCEEDED"
 	ErrCodeSessionQuotaExceeded ErrorCode = "E_SESSION_QUOTA_EXCEEDED"
+	ErrCodeScopeDenied          ErrorCode = "E_SCOPE_DENIED"
 )
 
 // SSE event names emitted by graft-console to graft-agent and graft-web-plugin.
