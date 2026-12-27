@@ -212,3 +212,42 @@ func TestParseSelectorAndMatch(t *testing.T) {
 		}
 	}
 }
+
+func TestRFC0035PlatformSDKLabelKeys(t *testing.T) {
+	sdkKeys := []string{
+		KeySDKXcode,
+		KeySDKAndroid,
+		KeySDKFlutter,
+		KeySDKMSBuild,
+	}
+	for _, k := range sdkKeys {
+		if err := ValidateKey(k); err != nil {
+			t.Errorf("ValidateKey(%q) unexpected error: %v", k, err)
+		}
+		if !IsSystemKey(k) {
+			t.Errorf("IsSystemKey(%q) = false, want true", k)
+		}
+		if _, err := SanitizeUserLabels(map[string]string{k: "true"}); err == nil {
+			t.Errorf("SanitizeUserLabels allowed forging read-only SDK key %q", k)
+		}
+	}
+
+	eff := MergeEffectiveLabels(nil, map[string]string{
+		"team":        "mobile",
+		KeySDKMSBuild: "true", // forged user SDK label must be stripped when absent from sys
+	}, map[string]string{
+		KeyOS:         "darwin",
+		KeySDKXcode:   "true",
+		KeySDKFlutter: "true",
+	})
+	if _, forged := eff[KeySDKMSBuild]; forged {
+		t.Errorf("MergeEffectiveLabels failed to strip unprobed user-forged SDK key %q: %#v", KeySDKMSBuild, eff)
+	}
+	sel, err := ParseSelector(KeyOS + "=darwin," + KeySDKXcode + "=true")
+	if err != nil {
+		t.Fatalf("ParseSelector: %v", err)
+	}
+	if !sel.Match(eff) {
+		t.Errorf("expected selector to match effective labels %#v", eff)
+	}
+}
