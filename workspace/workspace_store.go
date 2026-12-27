@@ -304,6 +304,79 @@ func (r *Registry) Get(id string) (Workspace, error) {
 	return cloneWorkspace(ws), nil
 }
 
+// GetAny retrieves a workspace by ID regardless of expiration (used by maintenance & GC).
+func (r *Registry) GetAny(id string) (Workspace, error) {
+	if err := ValidateID(id); err != nil {
+		return Workspace{}, err
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	ws, ok := r.workspaces[id]
+	if !ok {
+		return Workspace{}, fmt.Errorf("%w: %q", ErrNotFound, id)
+	}
+	return cloneWorkspace(ws), nil
+}
+
+// ListAll returns all registered workspaces sorted by ID, including expired entries
+// that have not yet been purged (used by sandbox maintenance and auto-GC).
+func (r *Registry) ListAll() []Workspace {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]Workspace, 0, len(r.workspaces))
+	for _, ws := range r.workspaces {
+		out = append(out, cloneWorkspace(ws))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+// SetPinned toggles auto-GC protection for a registered workspace and persists atomically.
+func (r *Registry) SetPinned(id string, pinned bool) (Workspace, error) {
+	if err := ValidateID(id); err != nil {
+		return Workspace{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ws, ok := r.workspaces[id]
+	if !ok {
+		return Workspace{}, fmt.Errorf("%w: %q", ErrNotFound, id)
+	}
+	prev := ws
+	ws.Pinned = pinned
+	ws.LastUsedAt = r.now().UTC()
+	r.workspaces[id] = ws
+	if err := r.saveLocked(); err != nil {
+		r.workspaces[id] = prev
+		return Workspace{}, err
+	}
+	return cloneWorkspace(ws), nil
+}
+
+// ExtendTTL updates ExpiresAt and LastUsedAt for a registered workspace and persists atomically.
+func (r *Registry) ExtendTTL(id string, expiresAt time.Time) (Workspace, error) {
+	if err := ValidateID(id); err != nil {
+		return Workspace{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ws, ok := r.workspaces[id]
+	if !ok {
+		return Workspace{}, fmt.Errorf("%w: %q", ErrNotFound, id)
+	}
+	prev := ws
+	ws.ExpiresAt = expiresAt.UTC()
+	ws.LastUsedAt = r.now().UTC()
+	r.workspaces[id] = ws
+	if err := r.saveLocked(); err != nil {
+		r.workspaces[id] = prev
+		return Workspace{}, err
+	}
+	return cloneWorkspace(ws), nil
+}
+
 // List returns all non-expired registered workspaces sorted by ID.
 func (r *Registry) List() []Workspace {
 	r.mu.RLock()

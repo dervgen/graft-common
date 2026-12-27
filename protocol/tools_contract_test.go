@@ -29,8 +29,8 @@ func TestToolsContractValidAndInvariants(t *testing.T) {
 		}
 		seen[tool.Name] = tool
 	}
-	if agentCount != 53 || connectorCount != 2 {
-		t.Fatalf("unexpected active tool counts: agent=%d connector=%d (want 53/2)", agentCount, connectorCount)
+	if agentCount != 54 || connectorCount != 2 {
+		t.Fatalf("unexpected active tool counts: agent=%d connector=%d (want 54/2)", agentCount, connectorCount)
 	}
 	for _, legacy := range []string{"run_command", "ssh_exec", "colab_exec"} {
 		if _, exists := seen[legacy]; exists {
@@ -38,7 +38,7 @@ func TestToolsContractValidAndInvariants(t *testing.T) {
 		}
 	}
 	for _, required := range []string{
-		"inspect_file", "run_tests", "run_check", "format_code", "build_project",
+		"sandbox_manage", "inspect_file", "run_tests", "run_check", "format_code", "build_project",
 		"run_recipe", "manage_deps", "run_custom", "task_status", "task_cancel",
 		"ssh_run_task", "colab_run_task", "list_actions", "run_action",
 	} {

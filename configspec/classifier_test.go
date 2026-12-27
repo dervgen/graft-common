@@ -370,3 +370,49 @@ func TestClassifyConfigPatchBlocksSecretsAndAllowsSafeRefs(t *testing.T) {
 		t.Fatalf("expected safe secret_env ref to be valid TierExpand, got %+v", safeRef)
 	}
 }
+
+func TestClassifyWorkspaceLimitAndGCFields(t *testing.T) {
+	base := map[string]any{
+		"resources": map[string]any{
+			"max_workspaces":           float64(128),
+			"max_workdirs":             float64(128),
+			"workspace_ttl_hours":      float64(24),
+			"workspace_idle_ttl_hours": float64(12),
+			"auto_gc_interval_minutes": float64(10),
+			"auto_cleanup_merged_pr":   false,
+		},
+	}
+
+	tighten := ClassifyConfigPatch(base, map[string]any{
+		"resources": map[string]any{
+			"max_workspaces":           float64(64),
+			"max_workdirs":             float64(64),
+			"workspace_ttl_hours":      float64(12),
+			"workspace_idle_ttl_hours": float64(6),
+			"auto_gc_interval_minutes": float64(5),
+			"auto_cleanup_merged_pr":   true,
+		},
+	})
+	if !tighten.Valid || tighten.MaxTier != TierTighten || tighten.ApprovalRequired || len(tighten.RestartRequiredFields) != 0 {
+		t.Fatalf("expected hot-reloadable TierTighten without approval, got %+v", tighten)
+	}
+
+	expand := ClassifyConfigPatch(base, map[string]any{
+		"resources": map[string]any{
+			"max_workspaces": float64(256),
+		},
+	})
+	if !expand.Valid || expand.MaxTier != TierExpand || !expand.ApprovalRequired || len(expand.RestartRequiredFields) != 0 {
+		t.Fatalf("expected hot-reloadable TierExpand requiring approval, got %+v", expand)
+	}
+
+	baseAutoOn := map[string]any{
+		"resources": map[string]any{"auto_cleanup_merged_pr": true},
+	}
+	disableAuto := ClassifyConfigPatch(baseAutoOn, map[string]any{
+		"resources": map[string]any{"auto_cleanup_merged_pr": false},
+	})
+	if !disableAuto.Valid || disableAuto.MaxTier != TierExpand || !disableAuto.ApprovalRequired {
+		t.Fatalf("expected disabling auto_cleanup_merged_pr to be TierExpand, got %+v", disableAuto)
+	}
+}

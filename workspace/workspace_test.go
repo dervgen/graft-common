@@ -712,3 +712,57 @@ func TestRegistryEmptyFailClosedVersionRoDepsProtectionAndNotes(t *testing.T) {
 		t.Fatalf("NotesStore.Set valid update failed: got=%+v err=%v", got, err)
 	}
 }
+
+func TestRegistryListAllGetAnyPinAndExtendTTL(t *testing.T) {
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, "workspaces.json")
+	reg, err := NewPersistentRegistry(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
+	reg.SetClock(func() time.Time { return now })
+
+	if err := reg.Register(Workspace{
+		ID:        "ws_exp001",
+		Repo:      "demo",
+		Branch:    "feat/a",
+		Root:      filepath.Join(dir, "ws_exp001"),
+		Mode:      ModeExec,
+		Kind:      KindSession,
+		CreatedAt: now.Add(-48 * time.Hour),
+		ExpiresAt: now.Add(-1 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reg.Get("ws_exp001"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Get expired expected ErrNotFound, got %v", err)
+	}
+	gotAny, err := reg.GetAny("ws_exp001")
+	if err != nil || gotAny.ID != "ws_exp001" {
+		t.Fatalf("GetAny expired failed: %+v err=%v", gotAny, err)
+	}
+	if all := reg.ListAll(); len(all) != 1 || all[0].ID != "ws_exp001" {
+		t.Fatalf("ListAll expected 1 expired entry, got %+v", all)
+	}
+	pinned, err := reg.SetPinned("ws_exp001", true)
+	if err != nil || !pinned.Pinned {
+		t.Fatalf("SetPinned(true) failed: %+v err=%v", pinned, err)
+	}
+	// Pinned workspaces are no longer considered expired.
+	if _, err := reg.Get("ws_exp001"); err != nil {
+		t.Fatalf("Get pinned workspace failed: %v", err)
+	}
+	unpinned, err := reg.SetPinned("ws_exp001", false)
+	if err != nil || unpinned.Pinned {
+		t.Fatalf("SetPinned(false) failed: %+v err=%v", unpinned, err)
+	}
+	newExp := now.Add(24 * time.Hour)
+	extended, err := reg.ExtendTTL("ws_exp001", newExp)
+	if err != nil || !extended.ExpiresAt.Equal(newExp) {
+		t.Fatalf("ExtendTTL failed: %+v err=%v", extended, err)
+	}
+	if _, err := reg.Get("ws_exp001"); err != nil {
+		t.Fatalf("Get after ExtendTTL failed: %v", err)
+	}
+}

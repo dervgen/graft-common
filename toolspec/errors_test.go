@@ -77,23 +77,23 @@ func TestClassifyOutcomeAndDenialReason(t *testing.T) {
 }
 
 func TestCatalogBuilders(t *testing.T) {
-	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{})); got != 28 {
-		t.Fatalf("CatalogWithCapabilityOptions({}) len = %d, want 28", got)
+	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{})); got != 29 {
+		t.Fatalf("CatalogWithCapabilityOptions({}) len = %d, want 29", got)
 	}
-	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true})); got != 42 {
-		t.Fatalf("CatalogWithCapabilityOptions(github) len = %d, want 42", got)
+	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true})); got != 43 {
+		t.Fatalf("CatalogWithCapabilityOptions(github) len = %d, want 43", got)
 	}
-	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true, AllowMCPInitEnv: true})); got != 44 {
-		t.Fatalf("CatalogWithCapabilityOptions(github+initenv) len = %d, want 44", got)
+	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true, AllowMCPInitEnv: true})); got != 45 {
+		t.Fatalf("CatalogWithCapabilityOptions(github+initenv) len = %d, want 45", got)
 	}
-	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true})); got != 50 {
-		t.Fatalf("CatalogWithCapabilityOptions(4 caps) len = %d, want 50", got)
+	if got := len(CatalogWithCapabilityOptions(CapabilityPolicy{AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true})); got != 51 {
+		t.Fatalf("CatalogWithCapabilityOptions(4 caps) len = %d, want 51", got)
 	}
 	full := CatalogWithCapabilityOptions(CapabilityPolicy{
 		AllowMCPFork: true, AllowMCPGitHub: true, AllowMCPInitEnv: true, AllowMCPSSH: true, AllowMCPColab: true, AllowMCPFleet: true,
 	})
-	if len(full) != 53 {
-		t.Fatalf("full default catalog len = %d, want 53", len(full))
+	if len(full) != 54 {
+		t.Fatalf("full default catalog len = %d, want 54", len(full))
 	}
 	for _, leg := range []string{"run_command", "ssh_exec", "colab_exec"} {
 		if _, ok := FindSpec(full, leg); ok {

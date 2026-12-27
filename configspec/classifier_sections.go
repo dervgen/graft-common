@@ -17,6 +17,23 @@ func classifyResources(before, after, rawPatch map[string]any, res *PlanResult) 
 			classifyNumber(p, before[k], after[k], false, "post_command_check", res)
 		case "command_timeout_seconds":
 			classifyNumber(p, before[k], after[k], false, "enforced", res)
+		case "max_workspaces", "max_workdirs", "workspace_ttl_hours", "workspace_idle_ttl_hours", "auto_gc_interval_minutes":
+			classifyNumber(p, before[k], after[k], false, "enforced", res)
+		case "auto_cleanup_merged_pr":
+			if valuesEqual(before[k], after[k]) {
+				continue
+			}
+			bBool, bOK := before[k].(bool)
+			aBool, aOK := after[k].(bool)
+			if !aOK || (before[k] != nil && !bOK) {
+				addDiff(res, FieldDiff{Path: p, Before: before[k], After: after[k], Classification: "expand", Tier: TierExpand, Enforcement: "enforced", Reason: "non-boolean or cleared auto_cleanup_merged_pr"})
+				continue
+			}
+			if aBool {
+				addDiff(res, FieldDiff{Path: p, Before: before[k], After: aBool, Classification: "tighten", Tier: TierTighten, Enforcement: "enforced", Reason: "enables automatic cleanup of merged PR workspaces"})
+			} else {
+				addDiff(res, FieldDiff{Path: p, Before: bBool, After: aBool, Classification: "expand", Tier: TierExpand, Enforcement: "enforced", Reason: "disables automatic cleanup of merged PR workspaces"})
+			}
 		default:
 			if !valuesEqual(before[k], after[k]) {
 				addDiff(res, FieldDiff{Path: p, Before: before[k], After: after[k], Classification: "expand", Tier: TierExpand, Reason: "unknown resource field"})

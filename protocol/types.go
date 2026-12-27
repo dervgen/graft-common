@@ -79,7 +79,7 @@ const (
 	// MaxProjectsPerAgent bounds project summaries advertised in an agent heartbeat.
 	MaxProjectsPerAgent = 128
 	// MaxWorkspacesPerAgent bounds workspace briefs advertised in an agent heartbeat.
-	MaxWorkspacesPerAgent = 256
+	MaxWorkspacesPerAgent = 512
 
 	// RTCDataChannelLabel names the ordered DTLS/SCTP DataChannel for direct task viewing.
 	RTCDataChannelLabel = "graft-tasks-v1"
