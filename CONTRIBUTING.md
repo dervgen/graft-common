@@ -1,13 +1,13 @@
 # Contributing to `graft-common`
 
-Thank you for your interest in contributing to `graft-common`! This repository provides the Apache-2.0 shared domain contract packages (`configspec`, `nodelabels`, `protocol`, `toolspec`, `workspace`) and embedded SSOT assets (`protocol/tools.json`, `protocol/contract.json`, `protocol/design-tokens.json`) consumed by `graft-client` and `graft-server`.
+Thank you for your interest in contributing to `graft-common`! This repository provides the Apache-2.0 shared domain contract packages (`configspec`, `mcpscope`, `nodelabels`, `protocol`, `toolspec`, `workspace`) and embedded SSOT assets (`protocol/tools.json`, `protocol/contract.json`, `protocol/design-tokens.json`) consumed by `graft-client` and `graft-server`.
 
 ## Scope & Design Principles
 
 - **Zero external bloat**: `graft-common` depends exclusively on the Go standard library and `github.com/dervgen/solum/core`. Do not introduce heavy third-party runtime dependencies without prior maintainer discussion.
 - **Single Source of Truth (SSOT)**:
   - Changes to `toolspec` (tool catalog, schemas, risk tiers, or `ErrorCode` constants) must be kept byte-synchronized with `protocol/tools.json`.
-  - Changes to `design-tokens/design-tokens.json` must follow [design-tokens/STANDARDS.md](design-tokens/STANDARDS.md) and pass WCAG AA contrast verification.
+  - Changes to `design-tokens/tokens.json` must follow [design-tokens/STANDARDS.md](design-tokens/STANDARDS.md) and pass WCAG AA contrast verification.
 - **Backward compatibility**: Wire structs in `protocol` and `configspec` are serialized across control plane and agent versions. Always preserve additive JSON compatibility and bump `CapVer` when negotiating new capabilities.
 - **Language**: All documentation, comments, commit messages, and PR descriptions in `graft-common` must be written in English.
 

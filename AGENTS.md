@@ -11,7 +11,7 @@
 
 ## 2. Package Layout (6 Packages)
 
-Alongside `design-tokens/`, `graft-common` provides 6 Go domain-contract packages. Generic stdlib primitives (`atomicfile`, `backoff`, `clock`, `deviceauth`, `diskfree`, `envelope`, `gitx`, `httpx`, `localaudit`, `metrics`, `redact`, `trace`) live in [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
+Alongside `design-tokens/`, `graft-common` provides 6 Go domain-contract packages. Generic stdlib primitives (`atomicfile`, `audit`, `backoff`, `clock`, `deviceauth`, `diskfree`, `envelope`, `gitx`, `httpx`, `metrics`, `redact`, `trace`) live in [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
 
 | Package | Responsibility | Key Files / Platform Splits |
 |---|---|---|
@@ -29,7 +29,7 @@ Alongside `design-tokens/`, `graft-common` provides 6 Go domain-contract package
 3. **Atomic Persistence & Git Safety**: Delegate `0600` atomic writes/locks and safe git ref validation to `solum/core/atomicfile` and `solum/core/gitx`.
 4. **Backward Compatibility & Downstream Parity**:
    - Changes to `toolspec/catalog.go` or `toolspec/errors.go` are SSOT changes paired with `graft-common/protocol/tools.json` and consumed via Go module import by both `graft-server` (including `scripts/check-ssot-sync.sh`) and `graft-client` (including `extensions/graft-web-plugin/shared/tools.js` and `internal/tools/tools_ssot_test.go`).
-   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`. (Current release: `v0.12.1`.)
+   - Avoid breaking exported Go APIs without a coordinated SemVer release and downstream PRs in both `graft-server` and `graft-client`. (Current release: `v0.15.1`.)
 5. **Design Token & UI Standards SSOT (`design-tokens/`)**:
    - `design-tokens/tokens.json` (rules in [design-tokens/STANDARDS.md](design-tokens/STANDARDS.md) and usage in [design-tokens/README.md](design-tokens/README.md)) is the cross-repo SSOT for Graft Indigo and SomLab Warm Paper palettes, typography scales, and radii.
    - Never hand-edit `design-tokens/generated/*`, `protocol/design-tokens.json`, or downstream generated files; never hardcode hex colors inside `design-tokens/gen-tokens.mjs`. Any change to `tokens.json` must pass `go test ./design-tokens/...` and be synced via `gen-tokens.mjs --write` / `--check` across `graft-common`, `graft-server`, `graft-client`, and `somlab-site`.
