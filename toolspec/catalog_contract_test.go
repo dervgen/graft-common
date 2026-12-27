@@ -58,8 +58,8 @@ func TestRFC0030ActionsAndTop16OutputSchemas(t *testing.T) {
 		AllowMCPColab:   true,
 		AllowMCPFleet:   true,
 	})
-	if len(full) != 53 {
-		t.Fatalf("full catalog len = %d, want 53", len(full))
+	if len(full) != 54 {
+		t.Fatalf("full catalog len = %d, want 54", len(full))
 	}
 
 	// TC-CMN-01: verify list_actions and run_action contract registrations.

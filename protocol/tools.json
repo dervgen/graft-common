@@ -600,6 +600,20 @@
       "confirm_required": false
     },
     {
+      "name": "sandbox_manage",
+      "title": "Manage Sandbox & Workspaces",
+      "scope": "agent",
+      "category": "workspace",
+      "required_mode": "read",
+      "default_tier": "B",
+      "network_class": "optional_host_git",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": false,
+      "open_world": false,
+      "confirm_required": false
+    },
+    {
       "name": "git_manage",
       "title": "Manage Local Git",
       "scope": "agent",

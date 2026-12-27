@@ -2,9 +2,9 @@ package toolspec
 
 import "github.com/dervgen/graft-common/workspace"
 
-// DefaultCatalog returns the 28 orthogonal core MCP tools (replacing generic run_command with semantic dev actions,
-// adding RFC-0026 workdir/worktree lifecycle management, RFC-0027 git_manage/package_publish, and RFC-0030 list_actions/run_action):
-// list_workspaces, fork_workspace, create_workdir, add_worktree, remove_worktree, delete_workdir, prune_workdirs,
+// DefaultCatalog returns the 29 orthogonal core MCP tools (replacing generic run_command with semantic dev actions,
+// adding RFC-0026 workdir/worktree lifecycle management, unified sandbox maintenance, RFC-0027 git_manage/package_publish, and RFC-0030 list_actions/run_action):
+// list_workspaces, fork_workspace, create_workdir, add_worktree, remove_worktree, delete_workdir, prune_workdirs, sandbox_manage,
 // workspace_context, list_files, read_file, search_text, inspect_file, git_inspect, edit_file, workspace_notes,
 // run_tests, run_check, format_code, build_project, run_recipe, manage_deps, run_custom, task_status, task_cancel,
 // git_manage, package_publish, list_actions, run_action.
@@ -189,6 +189,47 @@ func DefaultCatalog() []ToolSpec {
 					"merged_only":  map[string]any{"type": "boolean", "description": "When true, also prune clean workdirs whose linked PRs are merged."},
 					"dry_run":      map[string]any{"type": "boolean", "description": "When true, report candidates and reclaimable bytes without deleting anything."},
 				},
+			},
+		},
+		{
+			Name:         "sandbox_manage",
+			Description:  "Unified sandbox & workspace maintenance: inspect capacity/disk/GC health (status), list all session/baseline workspaces and workdirs (list), reclaim expired/merged/idle/orphaned workspaces & workdirs (cleanup/delete/gc_now), pin/unpin or extend TTL (pin/unpin/extend_ttl), inspect or update live workspace limits & auto-GC policy (get_limits/set_limits), and manage archived dirty patches (list_trash/purge_trash).",
+			RequiredMode: workspace.ModeRead,
+			Annotations:  destructiveAnn("Manage Sandbox & Workspaces"),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"action": map[string]any{
+						"type":        "string",
+						"enum":        []string{"status", "list", "cleanup", "delete", "pin", "unpin", "extend_ttl", "gc_now", "get_limits", "set_limits", "list_trash", "purge_trash"},
+						"description": "Maintenance action. Read-only: status, list, get_limits, list_trash. Mutating (requires write mode): cleanup, delete, pin, unpin, extend_ttl, gc_now, set_limits, purge_trash.",
+					},
+					"kind":                     map[string]any{"type": "string", "enum": []string{"all", "session", "baseline"}, "description": "Workspace kind filter for action='list' (default 'all')."},
+					"state":                    map[string]any{"type": "string", "enum": []string{"all", "active", "expired", "merged", "idle"}, "description": "Workspace lifecycle state filter for action='list' (default 'all')."},
+					"repo":                     map[string]any{"type": "string", "description": "Optional repository name substring filter for action='list' or 'cleanup'."},
+					"include_dirty":            map[string]any{"type": "boolean", "description": "When true in action='list', probe git dirty/unpushed status for listed session workspaces."},
+					"include_workdirs":         map[string]any{"type": "boolean", "description": "When true in action='list', include RFC-0026 multi-repo workdirs (default true)."},
+					"include_disk":             map[string]any{"type": "boolean", "description": "When true in action='list', measure per-workspace disk bytes."},
+					"offset":                   map[string]any{"type": "integer", "description": "Zero-based pagination offset for action='list' (default 0)."},
+					"limit":                    map[string]any{"type": "integer", "description": "Maximum workspaces returned per page in action='list' (default 50, max 200)."},
+					"scope":                    map[string]any{"type": "string", "enum": []string{"auto", "expired", "merged", "idle", "clean", "orphans", "all"}, "description": "Reclamation scope for action='cleanup' (default 'auto': expired + merged + idle + orphans + old trash/snapshots)."},
+					"workspace_id":             map[string]any{"type": "string", "description": "Target workspace_id (ws_*) for delete, pin, unpin, or extend_ttl."},
+					"workspace_ids":            map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Explicit list of workspace_ids (ws_*) or workdir_ids (wd_*) for cleanup/delete."},
+					"workdir_id":               workdirIDProp,
+					"force":                    map[string]any{"type": "boolean", "description": "Force cleanup/delete even if a session workspace has uncommitted changes (never overrides running tasks or immutable baselines)."},
+					"delete_branches":          map[string]any{"type": "boolean", "description": "When true (default), also remove local feature branches associated with deleted worktrees."},
+					"check_remote_pr":          map[string]any{"type": "boolean", "description": "When true in cleanup/gc_now, query GitHub/GitLab API for open PRs on session workspaces to reclaim externally merged PRs."},
+					"dry_run":                  map[string]any{"type": "boolean", "description": "Preview candidates, reclaimed bytes, or limit changes without mutating state."},
+					"ttl":                      map[string]any{"type": "string", "description": "Duration string for action='extend_ttl' (e.g. '24h', '72h')."},
+					"ttl_hours":                map[string]any{"type": "integer", "minimum": 1, "maximum": 720, "description": "Hours from now for action='extend_ttl' (1..720)."},
+					"max_workspaces":           map[string]any{"type": "integer", "minimum": 1, "maximum": 512, "description": "Maximum active workspaces allowed on this agent for action='set_limits' (default 128, range 1..512)."},
+					"max_workdirs":             map[string]any{"type": "integer", "minimum": 1, "maximum": 512, "description": "Maximum active RFC-0026 workdirs allowed on this agent for action='set_limits' (default 128, range 1..512)."},
+					"workspace_ttl_hours":      map[string]any{"type": "integer", "minimum": 1, "maximum": 720, "description": "Default TTL in hours for newly forked/cloned session workspaces for action='set_limits' (default 24)."},
+					"workspace_idle_ttl_hours": map[string]any{"type": "integer", "minimum": 1, "maximum": 720, "description": "Idle inactivity threshold in hours before auto-GC reclaims clean session workspaces (default 12)."},
+					"auto_gc_interval_minutes": map[string]any{"type": "integer", "minimum": 1, "maximum": 1440, "description": "Scheduled background auto-GC interval in minutes (default 10)."},
+					"auto_cleanup_merged_pr":   map[string]any{"type": "boolean", "description": "Automatically clean up clean session workspaces and worktrees after their PR/branch is merged (default true)."},
+				},
+				"required": []string{"action"},
 			},
 		},
 		{
