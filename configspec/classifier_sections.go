@@ -117,6 +117,14 @@ func classifyCapabilities(before, after, rawPatch map[string]any, res *PlanResul
 		if valuesEqual(before[k], after[k]) {
 			continue
 		}
+		if k == "allowed_mcp_scopes" {
+			classifyAllowedMCPScopes(p, before[k], after[k], res)
+			continue
+		}
+		if k == "denied_mcp_scopes" {
+			classifyDeniedMCPScopes(p, before[k], after[k], res)
+			continue
+		}
 		bBool, bOK := before[k].(bool)
 		aBool, aOK := after[k].(bool)
 		if !aOK || (before[k] != nil && !bOK) {
@@ -129,6 +137,48 @@ func classifyCapabilities(before, after, rawPatch map[string]any, res *PlanResul
 			addDiff(res, FieldDiff{Path: p, Before: bBool, After: aBool, Classification: "expand", Tier: TierExpand, Reason: "enables capability"})
 		}
 	}
+}
+
+func classifyAllowedMCPScopes(path string, before, after any, res *PlanResult) {
+	// Empty/nil allowed_mcp_scopes means ALL scopes are allowed.
+	bSet, bOK := parseStrictStringSet(before)
+	aSet, aOK := parseStrictStringSet(after)
+	if !aOK || len(aSet) == 0 {
+		// Clearing or setting empty expands back to unrestricted (all scopes).
+		addDiff(res, FieldDiff{Path: path, Before: before, After: after, Classification: "expand", Tier: TierExpand, Enforcement: "enforced", Reason: "widens or clears agent allowed_mcp_scopes"})
+		return
+	}
+	if !bOK || len(bSet) == 0 {
+		// Moving from unrestricted (all) to a non-empty allowlist strictly tightens permissions.
+		addDiff(res, FieldDiff{Path: path, Before: before, After: after, Classification: "tighten", Tier: TierTighten, Enforcement: "enforced", Reason: "restricts agent to explicit MCP scope allowlist"})
+		return
+	}
+	if isSubsetOfMapKeys(aSet, bSet) {
+		addDiff(res, FieldDiff{Path: path, Before: before, After: after, Classification: "tighten", Tier: TierTighten, Enforcement: "enforced", Reason: "narrows agent allowed_mcp_scopes"})
+		return
+	}
+	addDiff(res, FieldDiff{Path: path, Before: before, After: after, Classification: "expand", Tier: TierExpand, Enforcement: "enforced", Reason: "adds new scopes to agent allowed_mcp_scopes"})
+}
+
+func classifyDeniedMCPScopes(path string, before, after any, res *PlanResult) {
+	bSet, bOK := parseStrictStringSet(before)
+	aSet, aOK := parseStrictStringSet(after)
+	if !aOK {
+		addDiff(res, FieldDiff{Path: path, Before: before, After: after, Classification: "expand", Tier: TierExpand, Enforcement: "enforced", Reason: "clears or invalidates agent denied_mcp_scopes"})
+		return
+	}
+	if !bOK || len(bSet) == 0 {
+		if len(aSet) > 0 {
+			addDiff(res, FieldDiff{Path: path, Before: before, After: after, Classification: "tighten", Tier: TierTighten, Enforcement: "enforced", Reason: "adds agent denied_mcp_scopes restrictions"})
+			return
+		}
+		return
+	}
+	if isSubsetOfMapKeys(bSet, aSet) {
+		addDiff(res, FieldDiff{Path: path, Before: before, After: after, Classification: "tighten", Tier: TierTighten, Enforcement: "enforced", Reason: "only appends to agent denied_mcp_scopes"})
+		return
+	}
+	addDiff(res, FieldDiff{Path: path, Before: before, After: after, Classification: "expand", Tier: TierExpand, Enforcement: "enforced", Reason: "removes entries from agent denied_mcp_scopes"})
 }
 
 func parseStrictStringSet(v any) (map[string]bool, bool) {

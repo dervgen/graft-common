@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"sync"
 	"time"
+
+	"github.com/dervgen/graft-common/mcpscope"
 )
 
 //go:embed tools.json
@@ -205,6 +207,10 @@ const (
 	EventDiagProbe        = "diag_probe"
 )
 
+// AgentMCPScopePolicy is an alias for mcpscope.AgentScopePolicy used on wire DTOs.
+// Empty/nil allows all MCP scopes by default.
+type AgentMCPScopePolicy = mcpscope.AgentScopePolicy
+
 // AgentCapabilities mirrors the positive-polarity capability ceiling declared by an agent.
 type AgentCapabilities struct {
 	AllowFork             bool `json:"allow_fork"`
@@ -276,6 +282,8 @@ type AgentSummary struct {
 	NodeLabels           map[string]string           `json:"node_labels,omitempty"`
 	WorkerStatus         *WorkerStatus               `json:"worker_status,omitempty"`
 	UpdateStatus         *UpdateStatusSummary        `json:"update_status,omitempty"`
+	MCPScopes            *AgentMCPScopePolicy        `json:"mcp_scopes,omitempty"`
+	CloudMCPScopes       *AgentMCPScopePolicy        `json:"cloud_mcp_scopes,omitempty"`
 	Version              string                      `json:"version"`
 	ID                   string                      `json:"id"`
 	MaxMode              string                      `json:"max_mode"`
@@ -316,19 +324,20 @@ type AgentSummary struct {
 
 // DeviceCodeRequest initiates pairing for either graft-agent or graft-web-plugin.
 type DeviceCodeRequest struct {
-	NodeLabels      map[string]string `json:"node_labels,omitempty"`
-	HardwareSummary *HardwareSummary  `json:"hardware_summary,omitempty"`
-	Version         string            `json:"version,omitempty"`
-	Name            string            `json:"name"`
-	SandboxTier     SandboxTier       `json:"sandbox_tier,omitempty"`
-	MaxMode         string            `json:"max_mode,omitempty"`
-	Arch            string            `json:"arch,omitempty"`
-	OS              string            `json:"os,omitempty"`
-	RequestedScopes []string          `json:"requested_scopes,omitempty"`
-	Labels          []string          `json:"labels,omitempty"`
-	CapabilitiesExt []string          `json:"capabilities_ext,omitempty"`
-	CapVer          int               `json:"cap_ver,omitempty"`
-	Capabilities    AgentCapabilities `json:"capabilities,omitempty"`
+	NodeLabels      map[string]string    `json:"node_labels,omitempty"`
+	HardwareSummary *HardwareSummary     `json:"hardware_summary,omitempty"`
+	MCPScopes       *AgentMCPScopePolicy `json:"mcp_scopes,omitempty"`
+	Version         string               `json:"version,omitempty"`
+	Name            string               `json:"name"`
+	SandboxTier     SandboxTier          `json:"sandbox_tier,omitempty"`
+	MaxMode         string               `json:"max_mode,omitempty"`
+	Arch            string               `json:"arch,omitempty"`
+	OS              string               `json:"os,omitempty"`
+	RequestedScopes []string             `json:"requested_scopes,omitempty"`
+	Labels          []string             `json:"labels,omitempty"`
+	CapabilitiesExt []string             `json:"capabilities_ext,omitempty"`
+	CapVer          int                  `json:"cap_ver,omitempty"`
+	Capabilities    AgentCapabilities    `json:"capabilities,omitempty"`
 }
 
 // DeviceCodeResponse returns the RFC 8628-style pairing prompt metadata.
@@ -363,6 +372,7 @@ type AgentHeartbeatRequest struct {
 	UpdateStatus        *UpdateStatusSummary        `json:"update_status,omitempty"`
 	Dependencies        map[string]DependencyHealth `json:"dependencies,omitempty"`
 	HardwareSummary     *HardwareSummary            `json:"hardware_summary,omitempty"`
+	MCPScopes           *AgentMCPScopePolicy        `json:"mcp_scopes,omitempty"`
 	Version             string                      `json:"version,omitempty"`
 	SandboxTier         SandboxTier                 `json:"sandbox_tier,omitempty"`
 	MaxMode             string                      `json:"max_mode,omitempty"`
