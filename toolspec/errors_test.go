@@ -59,6 +59,7 @@ func TestClassifyOutcomeAndDenialReason(t *testing.T) {
 		ErrCodeCmdAllowlist:         "cmd_allowlist",
 		ErrCodeCategoryDenied:       "category_denied",
 		ErrCodeModeDenied:           "mode_denied",
+		ErrCodeScopeDenied:          "scope_denied",
 		ErrCodeBaselineImmutable:    "baseline_immutable",
 		ErrCodeHeadImmutable:        "head_immutable",
 		ErrCodeSessionMismatch:      "session_mismatch",

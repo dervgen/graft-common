@@ -19,6 +19,7 @@ const (
 	ErrCodeWSNotFound             ErrorCode = "E_WS_NOT_FOUND"
 	ErrCodeMirrorNotFound         ErrorCode = "E_MIRROR_NOT_FOUND"
 	ErrCodeModeDenied             ErrorCode = "E_MODE_DENIED"
+	ErrCodeScopeDenied            ErrorCode = "E_SCOPE_DENIED"
 	ErrCodePathJail               ErrorCode = "E_PATH_JAIL"
 	ErrCodeGitInternal            ErrorCode = "E_GIT_INTERNAL"
 	ErrCodeSensitivePath          ErrorCode = "E_SENSITIVE_PATH"
@@ -167,7 +168,7 @@ func OutcomeForErrorCode(code ErrorCode) string {
 	switch code {
 	case "", ErrCodeOK:
 		return "ok"
-	case ErrCodeModeDenied, ErrCodePathJail, ErrCodeGitInternal, ErrCodeSensitivePath, ErrCodeCmdAllowlist, ErrCodeCategoryDenied, ErrCodeBaselineImmutable, ErrCodeHeadImmutable, ErrCodeSessionMismatch, ErrCodeProtectedBranch,
+	case ErrCodeModeDenied, ErrCodeScopeDenied, ErrCodePathJail, ErrCodeGitInternal, ErrCodeSensitivePath, ErrCodeCmdAllowlist, ErrCodeCategoryDenied, ErrCodeBaselineImmutable, ErrCodeHeadImmutable, ErrCodeSessionMismatch, ErrCodeProtectedBranch,
 		ErrCodeRemoteConfigDisabled, ErrCodeConfigImmutable, ErrCodeConfigProposalReq, ErrCodeSecretPolicyBlocked,
 		ErrCodeToolchainInstallDenied, ErrCodeGitActionDenied, ErrCodePublishDenied,
 		ErrCodeActionUntrusted, ErrCodeActionHashMismatch:
@@ -192,6 +193,8 @@ func SecurityDenialReason(code ErrorCode) string {
 		return "category_denied"
 	case ErrCodeModeDenied:
 		return "mode_denied"
+	case ErrCodeScopeDenied:
+		return "scope_denied"
 	case ErrCodeBaselineImmutable:
 		return "baseline_immutable"
 	case ErrCodeHeadImmutable:
