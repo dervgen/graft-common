@@ -11,6 +11,7 @@ Generic stdlib primitives (`atomicfile`, `backoff`, `clock`, `deviceauth`, `disk
 | Package | Responsibility |
 |---|---|
 | `configspec` | Remote agent configuration risk-tier classification (`TierRead`/`TierTighten`/`TierExpand`/`TierImmutable`), RFC 7396 merge patch application, and zero-secret validation |
+| `mcpscope` | Canonical 19-scope MCP permission catalog, 54+ tool and dual-mode action mappings, OAuth scope parsing, and per-agent MCP scope policy helpers (default all allowed) |
 | `nodelabels` | Graft-domain (`graft.somlab.top`) label validation and selector wrapper over `solum/core/nodelabels` |
 | `protocol` | Shared Console <-> Agent <-> Plugin wire contracts (`AgentSummary`, `AgentHeartbeatRequest`, `UpdateStatusSummary`, `ActionDescriptor`, `PluginToolSummary`, SSE/WebRTC framing, and embedded `tools.json` / `contract.json` / `design-tokens.json` SSOT) |
 | `toolspec` | Shared MCP tool catalog (54 core tools), Top-16 `OutputSchema` definitions, RFC-0027 `dev.*` taxonomy, curated toolchain/mirror/release registries, `CapabilityPolicy`, and `ErrorCode` constants (66 codes) |

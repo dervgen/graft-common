@@ -9,13 +9,14 @@
 - **Apache-2.0 Open-Source Hygiene**: Every file, comment, test fixture, and commit must be safe for public Apache-2.0 distribution. Never commit tokens, private keys, internal IPs, or proprietary test payloads.
 - **Cross-Platform Purity**: Keep core code portable across `linux`, `darwin`, and `windows` (`CGO_ENABLED=0`). Isolate OS-specific syscalls behind build-tagged `*_unix.go`, `*_linux.go`, `*_windows.go`, and `*_other.go` files.
 
-## 2. Package Layout (5 Packages)
+## 2. Package Layout (6 Packages)
 
-Alongside `design-tokens/`, `graft-common` provides 5 Go domain-contract packages. Generic stdlib primitives (`atomicfile`, `backoff`, `clock`, `deviceauth`, `diskfree`, `envelope`, `gitx`, `httpx`, `localaudit`, `metrics`, `redact`, `trace`) live in [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
+Alongside `design-tokens/`, `graft-common` provides 6 Go domain-contract packages. Generic stdlib primitives (`atomicfile`, `backoff`, `clock`, `deviceauth`, `diskfree`, `envelope`, `gitx`, `httpx`, `localaudit`, `metrics`, `redact`, `trace`) live in [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
 
 | Package | Responsibility | Key Files / Platform Splits |
 |---|---|---|
 | `configspec` | Remote agent configuration risk-tier classification (`TierRead`/`TierTighten`/`TierExpand`/`TierImmutable`, locking `extensions`, `trusted_actions`, `cloud_templates`), RFC 7396 merge patch application, and secret validation/redaction (`SecretModeBlock`/`SecretModeWarn`) | `classifier.go`, `classifier_sections.go`, `secrets.go`, `merge_patch.go`, `options.go`, `classifier_test.go`, `options_test.go` |
+| `mcpscope` | Canonical 19-scope MCP permission vocabulary, implication/denial closures, 54+ tool and dual-mode action mappings, OAuth scope parsing, and per-agent MCP scope policy helpers (`AgentScopePolicy`, default all allowed) | `catalog.go`, `mapping.go`, `agent_policy.go`, `mcpscope_test.go` |
 | `nodelabels` | Graft-domain wrapper (`graft.somlab.top` system/hardware prefix) over `solum/core/nodelabels` Kubernetes-style label validation and selectors | `labels.go`, `labels_test.go` |
 | `protocol` | Shared Console <-> Agent <-> Plugin wire contracts (`AgentSummary`, `AgentHeartbeatRequest`, `UpdateStatusSummary`, `ActionDescriptor`, `PluginToolSummary`, SSE framing, WebRTC signaling, dependency health, and embedded `tools.json` / `contract.json` / `design-tokens.json` SSOT) | `types.go`, `actions.go`, `plugin_tools.go`, `dependencies.go`, `health.go`, `caps.go`, `sse.go`, `tools_contract.go`, `tools.json`, `contract.json`, `design-tokens.json` |
 | `toolspec` | Shared MCP tool catalog (**54 core tools**, including `sandbox_manage`, RFC-0030 `list_actions`/`run_action` and Top-16 `OutputSchema` definitions), RFC-0027 9-subcategory `dev.*` taxonomy, curated toolchain/mirror/release registries, capability policy (`CapabilityPolicy`), sandboxed exec SSOT, policy warnings, and **66 `ErrorCode` constants** (`E_OK` + 65) | `catalog.go`, `catalog_policy.go`, `output_schemas.go`, `dev_taxonomy.go`, `toolchains.go`, `errors.go`, `failure.go`, `sandbox_exec.go`, `warnings.go`, `catalog_contract_test.go` |
