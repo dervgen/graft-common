@@ -92,22 +92,35 @@ func TestClassifyTransportAndGitStderr(t *testing.T) {
 	}
 
 	gitCases := []struct {
-		stderr    string
-		wantClass string
-		wantRetry bool
+		stderr      string
+		wantClass   string
+		wantHintSub string
+		wantRetry   bool
 	}{
-		{"fatal: Authentication failed for 'https://github.com/a/b.git/'", ErrClassAuthInvalid, false},
-		{"remote: Write access to repository not granted.", ErrClassPermissionDenied, false},
-		{"remote: Repository not found.", ErrClassNotFound, false},
-		{"fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com", ErrClassNetworkUnreachable, true},
-		{"fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: unable to get local issuer certificate", ErrClassTLSError, false},
-		{"error: The requested URL returned error: 503", ErrClassUpstream5xx, true},
-		{"fatal: HTTP error 429 rate limit exceeded", ErrClassRateLimited, false},
+		{"fatal: Authentication failed for 'https://github.com/a/b.git/'", ErrClassAuthInvalid, "", false},
+		{"remote: Write access to repository not granted.", ErrClassPermissionDenied, "", false},
+		{"remote: Repository not found.", ErrClassNotFound, "", false},
+		{"fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com", ErrClassNetworkUnreachable, "", true},
+		{"fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: unable to get local issuer certificate", ErrClassTLSError, "", false},
+		{"fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: certificate has expired", ErrClassTLSError, "", false},
+		{"fatal: unable to access 'https://github.com/a/b.git/': x509: certificate signed by unknown authority", ErrClassTLSError, "", false},
+		{"fatal: unable to access 'https://github.com/a/b.git/': server certificate verify failed", ErrClassTLSError, "", false},
+		{"fatal: unable to access 'https://github.com/a/b.git/': GnuTLS recv error (-110): The TLS connection was non-properly terminated.", ErrClassNetworkUnreachable, "TLS connection was reset", true},
+		{"error: RPC failed; curl 56 GnuTLS recv error (-110): The TLS connection was non-properly terminated.\nfatal: expected flush after ref listing", ErrClassNetworkUnreachable, "TLS connection was reset", true},
+		{"fatal: unable to access 'https://github.com/a/b.git/': LibreSSL SSL_connect: SSL_ERROR_SYSCALL in connection to github.com:443", ErrClassNetworkUnreachable, "TLS connection was reset", true},
+		{"error: RPC failed; curl 56 OpenSSL SSL_read: Connection reset by peer, errno 104\nfatal: the remote end hung up unexpectedly", ErrClassNetworkUnreachable, "TLS connection was reset", true},
+		{"fatal: early EOF\nfatal: index-pack failed", ErrClassNetworkUnreachable, "TLS connection was reset", true},
+		{"fatal: unexpected EOF while reading sideband packet", ErrClassNetworkUnreachable, "TLS connection was reset", true},
+		{"error: The requested URL returned error: 503", ErrClassUpstream5xx, "", true},
+		{"fatal: HTTP error 429 rate limit exceeded", ErrClassRateLimited, "", false},
 	}
 	for _, tc := range gitCases {
 		got := ClassifyGitStderr(DomainGitHub, tc.stderr)
 		if got.ErrorClass != tc.wantClass || got.Retryable != tc.wantRetry {
 			t.Errorf("ClassifyGitStderr(%q) = (%s, retry=%v), want (%s, retry=%v)", tc.stderr, got.ErrorClass, got.Retryable, tc.wantClass, tc.wantRetry)
+		}
+		if tc.wantHintSub != "" && !strings.Contains(got.Hint, tc.wantHintSub) {
+			t.Errorf("ClassifyGitStderr(%q).Hint = %q, want substring %q", tc.stderr, got.Hint, tc.wantHintSub)
 		}
 	}
 }

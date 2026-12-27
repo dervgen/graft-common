@@ -409,6 +409,17 @@ func ClassifyGitStderr(domain, raw string) FailureInfo {
 		f.ErrorClass = ErrClassTLSError
 		f.Retryable = false
 		f.Hint = base + " git TLS certificate check failed; inspect system clock or CA certificates"
+	case strings.Contains(lower, "gnutls recv error") ||
+		strings.Contains(lower, "tls connection was non-properly terminated") ||
+		strings.Contains(lower, "ssl_error_syscall") ||
+		strings.Contains(lower, "unexpected eof while reading") ||
+		strings.Contains(lower, "early eof") ||
+		strings.Contains(lower, "the remote end hung up unexpectedly") ||
+		strings.Contains(lower, "connection reset by peer") ||
+		strings.Contains(lower, "curl 56"):
+		f.ErrorClass = ErrClassNetworkUnreachable
+		f.Retryable = true
+		f.Hint = base + " git TLS connection was reset mid-transfer (transient network or proxy interruption); retry or check proxy/MTU settings"
 	case strings.Contains(lower, "could not resolve host") ||
 		strings.Contains(lower, "failed to connect") ||
 		strings.Contains(lower, "connection refused") ||

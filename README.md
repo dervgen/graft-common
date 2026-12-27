@@ -6,7 +6,7 @@ Apache-2.0 Graft domain contract packages (`go 1.27.4`) for [`graft-server`](htt
 
 ## Packages
 
-Generic stdlib primitives (`atomicfile`, `backoff`, `clock`, `deviceauth`, `diskfree`, `envelope`, `gitx`, `httpx`, `localaudit`, `metrics`, `redact`, `trace`) have been promoted to [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
+Generic stdlib primitives (`atomicfile`, `audit`, `backoff`, `clock`, `deviceauth`, `diskfree`, `envelope`, `gitx`, `httpx`, `metrics`, `redact`, `trace`) have been promoted to [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
 
 | Package | Responsibility |
 |---|---|
@@ -25,7 +25,7 @@ just check   # ssot-check, fmt-check, vet, golangci-lint, test-race
 
 ## Versioning & Downstream Consumers
 
-1. Changes merge via PR to `main` and are released with SemVer tags (`vX.Y.Z`, current release: `v0.12.1`).
+1. Changes merge via PR to `main` and are released with SemVer tags (`vX.Y.Z`, current release: `v0.15.1`).
 2. Downstream repositories pin a tagged release via `go get github.com/dervgen/graft-common@vX.Y.Z`.
 3. `graft-common/protocol/tools.json` and `graft-common/protocol/design-tokens.json` are embedded SSOT artifacts consumed directly from the Go module; changes to `toolspec` must stay in sync with `graft-common/protocol/tools.json` and extension tool lists in `graft-client`.
 
