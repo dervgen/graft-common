@@ -28,10 +28,11 @@ just check
 
 `just check` runs:
 
-- `ssot-check` — verifies embedded `protocol/tools.json` and `design-tokens` parity
-- `fmt-check` — verifies `gofmt` formatting
+- `ssot-check` — verifies embedded `protocol/tools.json` and `toolspec` parity
+- `tokens-check` — verifies `design-tokens/gen-tokens.mjs --check` generated artifacts and WCAG AA contrast
+- `fmt-check` — verifies `gofmt -s` formatting
 - `vet` — runs `go vet ./...`
-- `golangci-lint` — runs static analysis checks configured in `.golangci.yml`
+- `lint` — runs `golangci-lint` checks configured in `.golangci.yml`
 - `test-race` — executes `go test -race ./...`
 
 ## Versioning & Release Policy
