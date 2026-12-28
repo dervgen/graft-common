@@ -17,6 +17,7 @@ const (
 	CapHealthReportV1      = "health_report_v1"
 	CapAuthKeyV1           = "auth_key_v1"
 	CapWebRTCViewV1        = "webrtc_view_v1"
+	CapWebRTCViewDisabled  = "webrtc_view_disabled"
 	CapRemoteConfigReadV1  = "remote_config_read_v1"
 	CapRemoteConfigApplyV1 = "remote_config_apply_v1"
 	CapConfigProposalV1    = "config_proposal_v1"

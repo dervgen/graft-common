@@ -44,7 +44,12 @@
     "plugin_approval_decide": "POST /api/v1/plugin/approvals/{id}/decide",
     "plugin_policy_get": "GET /api/v1/plugin/policy",
     "plugin_policy_put": "PUT /api/v1/plugin/policy",
-    "plugin_catalog": "GET /api/v1/plugin/catalog"
+    "plugin_catalog": "GET /api/v1/plugin/catalog",
+    "plugin_rtc_config": "GET /api/v1/plugin/rtc/config",
+    "plugin_rtc_sessions_create": "POST /api/v1/plugin/rtc/sessions",
+    "plugin_rtc_session_events": "GET /api/v1/plugin/rtc/sessions/{id}/events",
+    "plugin_rtc_session_signal": "POST /api/v1/plugin/rtc/sessions/{id}/signal",
+    "plugin_rtc_session_close": "DELETE /api/v1/plugin/rtc/sessions/{id}"
   },
   "sse_events": [
     "hello",

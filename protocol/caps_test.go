@@ -19,8 +19,8 @@ func TestParseCapVerAndSanitizeExtCaps(t *testing.T) {
 		t.Fatalf("cap ver ' 2 ' = %d, want 2", got)
 	}
 
-	got := SanitizeExtCaps([]string{"SSE_HELLO_V1", "sse_hello_v1", "bad cap!", "", "policy_pull_v1"})
-	want := []string{"sse_hello_v1", "policy_pull_v1"}
+	got := SanitizeExtCaps([]string{"SSE_HELLO_V1", "sse_hello_v1", "bad cap!", "", "policy_pull_v1", CapWebRTCViewDisabled})
+	want := []string{"sse_hello_v1", "policy_pull_v1", CapWebRTCViewDisabled}
 	if !slices.Equal(got, want) {
 		t.Fatalf("SanitizeExtCaps = %v, want %v", got, want)
 	}

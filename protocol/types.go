@@ -99,6 +99,11 @@ const (
 	RTCSignalTimeout = 2 * time.Minute
 	// RTCSessionMaxTTL bounds the maximum lifetime of a single signaling relay session.
 	RTCSessionMaxTTL = 60 * time.Minute
+
+	// RTCCodeRemoteViewDisabled indicates local WebRTC task viewing is disabled on graft-agent (allow_remote_view: false).
+	RTCCodeRemoteViewDisabled = "remote_view_disabled"
+	// RTCCloseRejectedByUser indicates the local machine owner explicitly rejected or disconnected an active WebRTC viewer session.
+	RTCCloseRejectedByUser = "rejected_by_user"
 )
 
 // Plugin scopes granted to gplg1_* device tokens.
