@@ -119,6 +119,8 @@ func TestDualModeToolMappingsParity(t *testing.T) {
 		// workspace_notes: default/get -> workspace:read; set/clear -> workspace:write
 		{tool: "workspace_notes", args: nil, wantCall: ScopeWorkspaceRead, wantList: ScopeWorkspaceRead},
 		{tool: "workspace_notes", args: map[string]any{"action": "get"}, wantCall: ScopeWorkspaceRead, wantList: ScopeWorkspaceRead},
+		{tool: "workspace_notes", args: map[string]any{"action": "get", "append_finding": "mutating"}, wantCall: ScopeWorkspaceWrite, wantList: ScopeWorkspaceRead},
+		{tool: "workspace_notes", args: map[string]any{"goal": "update-goal"}, wantCall: ScopeWorkspaceWrite, wantList: ScopeWorkspaceRead},
 		{tool: "workspace_notes", args: map[string]any{"action": "set"}, wantCall: ScopeWorkspaceWrite, wantList: ScopeWorkspaceRead},
 		{tool: "workspace_notes", args: map[string]any{"action": "clear"}, wantCall: ScopeWorkspaceWrite, wantList: ScopeWorkspaceRead},
 		// github_actions: list_runs/get_run/get_job_logs -> vcs:read; rerun_failed/cancel_run/dispatch_workflow -> vcs:write
