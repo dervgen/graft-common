@@ -12,9 +12,9 @@ Generic stdlib primitives (`atomicfile`, `audit`, `backoff`, `clock`, `deviceaut
 |---|---|
 | `configspec` | Remote agent configuration risk-tier classification (`TierRead`/`TierTighten`/`TierExpand`/`TierImmutable`), RFC 7396 merge patch application, and zero-secret validation |
 | `mcpscope` | Canonical 19-scope MCP permission catalog, 54+ tool and dual-mode action mappings, OAuth scope parsing, and per-agent MCP scope policy helpers (default all allowed) |
-| `nodelabels` | Graft-domain (`graft.somlab.top`) label validation and selector wrapper over `solum/core/nodelabels` |
+| `nodelabels` | Graft-domain (`graft.somlab.top`) label validation, read-only `sdk-{xcode,android,flutter,msbuild}` probe keys, and selector wrapper over `solum/core/nodelabels` |
 | `protocol` | Shared Console <-> Agent <-> Plugin wire contracts (`AgentSummary`, `AgentHeartbeatRequest`, `UpdateStatusSummary`, `ActionDescriptor`, `PluginToolSummary`, SSE/WebRTC framing, and embedded `tools.json` / `contract.json` / `design-tokens.json` SSOT) |
-| `toolspec` | Shared MCP tool catalog (54 core tools), Top-16 `OutputSchema` definitions, RFC-0027 `dev.*` taxonomy, curated toolchain/mirror/release registries, `CapabilityPolicy`, and `ErrorCode` constants (66 codes) |
+| `toolspec` | Shared MCP tool catalog (54 core tools) incl. RFC-0035 cross-platform build/test & 7 OS/App Store `package_publish` ecosystems, Top-16 `OutputSchema` definitions, RFC-0027 `dev.*` taxonomy, curated toolchain/mirror/release registries, `CapabilityPolicy`, and `ErrorCode` constants (66 codes) |
 | `workspace` | Workspace & Workdir/Worktree models, permission modes, sensitive-path checks, safe `os.OpenRoot`/`O_NOFOLLOW` helpers, `bwrap` masks, notes/fleet/review stores, and conflict detection |
 
 ## Verification
