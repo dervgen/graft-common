@@ -108,3 +108,53 @@ func TestOAuthParsingAndImplicationDenies(t *testing.T) {
 		t.Fatalf("ssh_exec scopes = (%v, %v)", req, ok)
 	}
 }
+
+func TestDualModeToolMappingsParity(t *testing.T) {
+	cases := []struct {
+		tool     string
+		args     map[string]any
+		wantCall string
+		wantList string
+	}{
+		// workspace_notes: default/get -> workspace:read; set/clear -> workspace:write
+		{tool: "workspace_notes", args: nil, wantCall: ScopeWorkspaceRead, wantList: ScopeWorkspaceRead},
+		{tool: "workspace_notes", args: map[string]any{"action": "get"}, wantCall: ScopeWorkspaceRead, wantList: ScopeWorkspaceRead},
+		{tool: "workspace_notes", args: map[string]any{"action": "set"}, wantCall: ScopeWorkspaceWrite, wantList: ScopeWorkspaceRead},
+		{tool: "workspace_notes", args: map[string]any{"action": "clear"}, wantCall: ScopeWorkspaceWrite, wantList: ScopeWorkspaceRead},
+		// github_actions: list_runs/get_run/get_job_logs -> vcs:read; rerun_failed/cancel_run/dispatch_workflow -> vcs:write
+		{tool: "github_actions", args: map[string]any{"action": "list_runs"}, wantCall: ScopeVCSRead, wantList: ScopeVCSRead},
+		{tool: "github_actions", args: map[string]any{"action": "get_run"}, wantCall: ScopeVCSRead, wantList: ScopeVCSRead},
+		{tool: "github_actions", args: map[string]any{"action": "get_job_logs"}, wantCall: ScopeVCSRead, wantList: ScopeVCSRead},
+		{tool: "github_actions", args: map[string]any{"action": "rerun_failed"}, wantCall: ScopeVCSWrite, wantList: ScopeVCSRead},
+		{tool: "github_actions", args: map[string]any{"action": "dispatch_workflow"}, wantCall: ScopeVCSWrite, wantList: ScopeVCSRead},
+		// fleet_manage: omitted/list/get/sync_status -> fleet:read; upsert/delete/import_manifest/sync -> fleet:write
+		{tool: "fleet_manage", args: nil, wantCall: ScopeFleetRead, wantList: ScopeFleetRead},
+		{tool: "fleet_manage", args: map[string]any{"action": "list"}, wantCall: ScopeFleetRead, wantList: ScopeFleetRead},
+		{tool: "fleet_manage", args: map[string]any{"action": "get"}, wantCall: ScopeFleetRead, wantList: ScopeFleetRead},
+		{tool: "fleet_manage", args: map[string]any{"action": "sync_status"}, wantCall: ScopeFleetRead, wantList: ScopeFleetRead},
+		{tool: "fleet_manage", args: map[string]any{"action": "sync"}, wantCall: ScopeFleetWrite, wantList: ScopeFleetRead},
+		{tool: "fleet_manage", args: map[string]any{"action": "upsert"}, wantCall: ScopeFleetWrite, wantList: ScopeFleetRead},
+		// review_ledger: omitted/list/get/summary/next_batch/export -> fleet:read; create/update_repo/upsert_finding/delete_finding -> fleet:write
+		{tool: "review_ledger", args: nil, wantCall: ScopeFleetRead, wantList: ScopeFleetRead},
+		{tool: "review_ledger", args: map[string]any{"action": "next_batch"}, wantCall: ScopeFleetRead, wantList: ScopeFleetRead},
+		{tool: "review_ledger", args: map[string]any{"action": "export"}, wantCall: ScopeFleetRead, wantList: ScopeFleetRead},
+		{tool: "review_ledger", args: map[string]any{"action": "create"}, wantCall: ScopeFleetWrite, wantList: ScopeFleetRead},
+		{tool: "review_ledger", args: map[string]any{"action": "upsert_finding"}, wantCall: ScopeFleetWrite, wantList: ScopeFleetRead},
+		// agent_config_set_preset: preset omitted or dry_run omitted/true -> config:read; preset with dry_run=false -> config:write
+		{tool: "agent_config_set_preset", args: nil, wantCall: ScopeConfigRead, wantList: ScopeConfigRead},
+		{tool: "agent_config_set_preset", args: map[string]any{"preset": "strict"}, wantCall: ScopeConfigRead, wantList: ScopeConfigRead},
+		{tool: "agent_config_set_preset", args: map[string]any{"preset": "strict", "dry_run": true}, wantCall: ScopeConfigRead, wantList: ScopeConfigRead},
+		{tool: "agent_config_set_preset", args: map[string]any{"preset": "strict", "dry_run": false}, wantCall: ScopeConfigWrite, wantList: ScopeConfigRead},
+	}
+
+	for _, tc := range cases {
+		gotList, ok := RequiredScopesForToolListing(tc.tool, false)
+		if !ok || len(gotList) != 1 || gotList[0] != tc.wantList {
+			t.Errorf("RequiredScopesForToolListing(%q) = (%v, %v), want [%s]", tc.tool, gotList, ok, tc.wantList)
+		}
+		gotCall, ok := RequiredScopesForToolCall(tc.tool, tc.args, false)
+		if !ok || len(gotCall) != 1 || gotCall[0] != tc.wantCall {
+			t.Errorf("RequiredScopesForToolCall(%q, %v) = (%v, %v), want [%s]", tc.tool, tc.args, gotCall, ok, tc.wantCall)
+		}
+	}
+}
