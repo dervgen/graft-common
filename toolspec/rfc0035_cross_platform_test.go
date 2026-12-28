@@ -22,8 +22,18 @@ func TestRFC0035CrossPlatformCatalogAndToolchains(t *testing.T) {
 	if !ok {
 		t.Fatal("missing build_project")
 	}
-	buildProps := buildSpec.InputSchema["properties"].(map[string]any)
-	buildTools := buildProps["tool"].(map[string]any)["enum"].([]string)
+	buildProps, ok := buildSpec.InputSchema["properties"].(map[string]any)
+	if !ok {
+		t.Fatal("build_project InputSchema.properties is not map[string]any")
+	}
+	buildToolProp, ok := buildProps["tool"].(map[string]any)
+	if !ok {
+		t.Fatal("build_project properties.tool is not map[string]any")
+	}
+	buildTools, ok := buildToolProp["enum"].([]string)
+	if !ok {
+		t.Fatal("build_project properties.tool.enum is not []string")
+	}
 	for _, want := range []string{"xcodebuild", "msbuild", "flutter", "tauri", "gradle", "dotnet", "swift"} {
 		if !slices.Contains(buildTools, want) {
 			t.Errorf("build_project tool enum missing %q", want)
@@ -39,8 +49,18 @@ func TestRFC0035CrossPlatformCatalogAndToolchains(t *testing.T) {
 	if !ok {
 		t.Fatal("missing run_tests")
 	}
-	testProps := testSpec.InputSchema["properties"].(map[string]any)
-	testRunners := testProps["runner"].(map[string]any)["enum"].([]string)
+	testProps, ok := testSpec.InputSchema["properties"].(map[string]any)
+	if !ok {
+		t.Fatal("run_tests InputSchema.properties is not map[string]any")
+	}
+	testRunnerProp, ok := testProps["runner"].(map[string]any)
+	if !ok {
+		t.Fatal("run_tests properties.runner is not map[string]any")
+	}
+	testRunners, ok := testRunnerProp["enum"].([]string)
+	if !ok {
+		t.Fatal("run_tests properties.runner.enum is not []string")
+	}
 	for _, want := range []string{"xcodebuild", "msbuild", "flutter", "gradle", "dotnet", "swift"} {
 		if !slices.Contains(testRunners, want) {
 			t.Errorf("run_tests runner enum missing %q", want)
@@ -56,8 +76,18 @@ func TestRFC0035CrossPlatformCatalogAndToolchains(t *testing.T) {
 	if !ok {
 		t.Fatal("missing package_publish")
 	}
-	pubProps := pubSpec.InputSchema["properties"].(map[string]any)
-	ecosystems := pubProps["ecosystem"].(map[string]any)["enum"].([]string)
+	pubProps, ok := pubSpec.InputSchema["properties"].(map[string]any)
+	if !ok {
+		t.Fatal("package_publish InputSchema.properties is not map[string]any")
+	}
+	pubEcoProp, ok := pubProps["ecosystem"].(map[string]any)
+	if !ok {
+		t.Fatal("package_publish properties.ecosystem is not map[string]any")
+	}
+	ecosystems, ok := pubEcoProp["enum"].([]string)
+	if !ok {
+		t.Fatal("package_publish properties.ecosystem.enum is not []string")
+	}
 	for _, want := range []string{"appstore", "testflight", "macos_notarize", "google_play", "msstore", "winget", "homebrew"} {
 		if !slices.Contains(ecosystems, want) {
 			t.Errorf("package_publish ecosystem enum missing %q", want)
