@@ -2,7 +2,12 @@
 // github.com/dervgen/solum/core/nodelabels (zero duplicated validation or selector logic).
 package nodelabels
 
-import solumlabels "github.com/dervgen/solum/core/nodelabels"
+import (
+	"fmt"
+	"strings"
+
+	solumlabels "github.com/dervgen/solum/core/nodelabels"
+)
 
 // Domain is the canonical Graft DNS namespace for node scheduling labels.
 const Domain = "graft.somlab.top"
@@ -60,8 +65,18 @@ func StandardRoles() []string { return solumlabels.StandardRoles() }
 // IsStandardRole reports whether role is a recognized standard node role.
 func IsStandardRole(role string) bool { return solumlabels.IsStandardRole(role) }
 
+func isSDKSystemKey(key string) bool {
+	k := strings.ToLower(strings.TrimSpace(key))
+	switch k {
+	case KeySDKXcode, KeySDKAndroid, KeySDKFlutter, KeySDKMSBuild:
+		return true
+	default:
+		return strings.HasPrefix(k, Domain+"/sdk-")
+	}
+}
+
 // IsSystemKey reports whether key belongs to Graft's read-only system probe namespace.
-func IsSystemKey(key string) bool { return Schema.IsSystemKey(key) }
+func IsSystemKey(key string) bool { return Schema.IsSystemKey(key) || isSDKSystemKey(key) }
 
 // ValidateKey validates a Kubernetes-style label key.
 func ValidateKey(key string) error { return solumlabels.ValidateKey(key) }
@@ -77,6 +92,11 @@ func ParseSelector(expr string) (Selector, error) { return solumlabels.ParseSele
 
 // SanitizeUserLabels validates and filters user-supplied labels under Graft's Schema.
 func SanitizeUserLabels(in map[string]string) (map[string]string, error) {
+	for k := range in {
+		if isSDKSystemKey(k) {
+			return nil, fmt.Errorf("nodelabels: label key %q is reserved for read-only system SDK probes", k)
+		}
+	}
 	return Schema.SanitizeUserLabels(in)
 }
 
@@ -87,5 +107,14 @@ func BuildHardwareLabels(osName, arch, sandbox string, cpuCores, memGB int, gpu 
 
 // MergeEffectiveLabels merges legacy tags, user labels, and authoritative system labels.
 func MergeEffectiveLabels(legacy []string, user, sys map[string]string) map[string]string {
-	return Schema.MergeEffectiveLabels(legacy, user, sys)
+	var cleanUser map[string]string
+	if len(user) > 0 {
+		cleanUser = make(map[string]string, len(user))
+		for k, v := range user {
+			if !isSDKSystemKey(k) {
+				cleanUser[k] = v
+			}
+		}
+	}
+	return Schema.MergeEffectiveLabels(legacy, cleanUser, sys)
 }
