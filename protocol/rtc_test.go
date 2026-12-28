@@ -23,7 +23,8 @@ func TestValidateRTCSessionIDAndSignal(t *testing.T) {
 		{SessionID: validID, Kind: "candidate", Candidate: "candidate:1 1 UDP 2130706431 127.0.0.1 9999 typ host", SDPMid: "0", SDPMLineIndex: &mLine},
 		{SessionID: validID, Kind: "candidate", Candidate: ""},
 		{SessionID: validID, Kind: "close", Reason: "user_closed"},
-		{SessionID: validID, Kind: "error", Code: "remote_view_disabled", Reason: "disabled locally"},
+		{SessionID: validID, Kind: "close", Reason: RTCCloseRejectedByUser},
+		{SessionID: validID, Kind: "error", Code: RTCCodeRemoteViewDisabled, Reason: "disabled locally"},
 	}
 	for _, sig := range validSignals {
 		if err := ValidateRTCSignal(sig); err != nil {

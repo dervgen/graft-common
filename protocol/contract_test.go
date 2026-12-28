@@ -14,6 +14,7 @@ func TestContractMatchesGoConstants(t *testing.T) {
 	var spec struct {
 		ProtocolVersion string            `json:"protocol_version"`
 		TokenPrefixes   map[string]string `json:"token_prefixes"`
+		Endpoints       map[string]string `json:"endpoints"`
 		SSEEvents       []string          `json:"sse_events"`
 		SandboxTiers    map[string]string `json:"sandbox_tiers"`
 		ErrorCodes      []string          `json:"error_codes"`
@@ -64,6 +65,18 @@ func TestContractMatchesGoConstants(t *testing.T) {
 	for _, c := range spec.ErrorCodes {
 		if !slices.Contains(wantCodeStrings, c) {
 			t.Errorf("Go protocol ErrCode constants missing contract.json error_code %q", c)
+		}
+	}
+	wantPluginRTCEndpoints := map[string]string{
+		"plugin_rtc_config":          "GET /api/v1/plugin/rtc/config",
+		"plugin_rtc_sessions_create": "POST /api/v1/plugin/rtc/sessions",
+		"plugin_rtc_session_events":  "GET /api/v1/plugin/rtc/sessions/{id}/events",
+		"plugin_rtc_session_signal":  "POST /api/v1/plugin/rtc/sessions/{id}/signal",
+		"plugin_rtc_session_close":   "DELETE /api/v1/plugin/rtc/sessions/{id}",
+	}
+	for k, want := range wantPluginRTCEndpoints {
+		if got := spec.Endpoints[k]; got != want {
+			t.Errorf("contract.json endpoints[%q] = %q, want %q", k, got, want)
 		}
 	}
 }
