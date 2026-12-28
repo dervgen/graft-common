@@ -32,7 +32,7 @@ var staticToolScopes = map[string]toolScopeEntry{
 	"search_text":       {ReadScope: ScopeWorkspaceRead},
 	"inspect_file":      {ReadScope: ScopeWorkspaceRead},
 	"edit_file":         {ReadScope: ScopeWorkspaceWrite},
-	"workspace_notes":   {ReadScope: ScopeWorkspaceWrite},
+	toolWorkspaceNotes:  {ReadScope: ScopeWorkspaceRead, WriteScope: ScopeWorkspaceWrite},
 	"create_workdir":    {ReadScope: ScopeWorkspaceWrite},
 	"add_worktree":      {ReadScope: ScopeWorkspaceWrite},
 	"remove_worktree":   {ReadScope: ScopeWorkspaceWrite},
@@ -72,7 +72,7 @@ var staticToolScopes = map[string]toolScopeEntry{
 	"github_issue_manage": {ReadScope: ScopeVCSWrite},
 	"github_pr_manage":    {ReadScope: ScopeVCSWrite},
 	"github_pr_review":    {ReadScope: ScopeVCSWrite},
-	"github_actions":      {ReadScope: ScopeVCSWrite},
+	toolGitHubActions:     {ReadScope: ScopeVCSRead, WriteScope: ScopeVCSWrite},
 
 	// Fleet & Review Ledger tools (3 core tools)
 	"fleet_inspect":  {ReadScope: ScopeFleetRead},
@@ -143,6 +143,8 @@ func boolArgTrue(args map[string]any, key string) bool {
 func isDualModeReadAction(toolKey string, args map[string]any) bool {
 	act := actionArg(args)
 	switch toolKey {
+	case toolWorkspaceNotes:
+		return act == "" || act == actionGet
 	case toolSandboxManage:
 		switch act {
 		case actionStatus, actionList, "get_limits", "list_trash":
@@ -150,16 +152,23 @@ func isDualModeReadAction(toolKey string, args map[string]any) bool {
 		default:
 			return false
 		}
+	case toolGitHubActions:
+		switch act {
+		case "list_runs", "get_run", "get_job_logs":
+			return true
+		default:
+			return false
+		}
 	case toolFleetManage:
 		switch act {
-		case actionList, actionGet, actionStatus, "inspect":
+		case "", actionList, actionGet, "sync_status":
 			return true
 		default:
 			return false
 		}
 	case toolReviewLedger:
 		switch act {
-		case actionList, actionGet, "summary", "report":
+		case "", actionList, actionGet, "summary", "next_batch", "export":
 			return true
 		default:
 			return false
@@ -180,16 +189,38 @@ func isDualModeReadAction(toolKey string, args map[string]any) bool {
 	case toolAgentControl:
 		return act == actionStatus
 	case toolAgentConfigPreset:
-		if act == actionList || boolArgTrue(args, "dry_run") {
+		if act == actionList {
 			return true
 		}
 		preset, _ := args["preset"].(string)
-		return strings.TrimSpace(preset) == "" && act == ""
+		if strings.TrimSpace(preset) == "" {
+			return true
+		}
+		if args == nil {
+			return true
+		}
+		raw, exists := args["dry_run"]
+		if !exists || raw == nil {
+			return true
+		}
+		b, ok := raw.(bool)
+		return ok && b
 	case toolAgentConfigLimits, toolAgentConfigToggle:
 		return boolArgTrue(args, "dry_run")
 	default:
 		return false
 	}
+}
+
+// IsDualModeReadCall reports whether invoking toolName with args executes a read-only
+// branch of a dual-mode tool (requiring only its ReadScope instead of WriteScope).
+func IsDualModeReadCall(toolName string, args map[string]any) bool {
+	key := normalizeToolKey(toolName)
+	entry, ok := staticToolScopes[key]
+	if !ok || entry.WriteScope == "" {
+		return false
+	}
+	return isDualModeReadAction(key, args)
 }
 
 // RequiredScopesForToolCall returns the atomic scope(s) required to invoke toolName with args.

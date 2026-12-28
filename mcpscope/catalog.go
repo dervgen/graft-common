@@ -121,7 +121,9 @@ func NewScopeSet(ids ...string) ScopeSet {
 const (
 	domainDev = "dev"
 
+	toolWorkspaceNotes      = "workspace_notes"
 	toolSandboxManage       = "sandbox_manage"
+	toolGitHubActions       = "github_actions"
 	toolFleetManage         = "fleet_manage"
 	toolReviewLedger        = "review_ledger"
 	toolPluginManage        = "plugin_manage"
@@ -161,7 +163,7 @@ var canonicalCatalog = []ScopeDef{
 		Title:       "Workspace & Sandbox Read",
 		Description: "Inspect workspaces, fork isolated session copies, read/search files, and view sandbox status or trash.",
 		MinMode:     workspace.ModeRead,
-		Tools:       []string{"list_workspaces", "fork_workspace", "workspace_context", "list_files", "read_file", "search_text", "inspect_file", toolSandboxManage},
+		Tools:       []string{"list_workspaces", "fork_workspace", "workspace_context", "list_files", "read_file", "search_text", "inspect_file", toolWorkspaceNotes, toolSandboxManage},
 	},
 	{
 		ID:          ScopeWorkspaceWrite,
@@ -170,7 +172,7 @@ var canonicalCatalog = []ScopeDef{
 		Description: "Edit files, maintain workspace notes, manage workdirs/worktrees, and run sandbox cleanup/pin/limit mutations.",
 		MinMode:     workspace.ModeWrite,
 		Implies:     []string{ScopeWorkspaceRead},
-		Tools:       []string{"edit_file", "workspace_notes", "create_workdir", "add_worktree", "remove_worktree", "delete_workdir", "prune_workdirs", toolSandboxManage},
+		Tools:       []string{"edit_file", toolWorkspaceNotes, "create_workdir", "add_worktree", "remove_worktree", "delete_workdir", "prune_workdirs", toolSandboxManage},
 	},
 	{
 		ID:          ScopeDevRead,
@@ -213,7 +215,7 @@ var canonicalCatalog = []ScopeDef{
 		Title:       "Git & Forge Read",
 		Description: "Inspect local Git state and read/clone GitHub/GitLab repositories, PRs, issues, and search results.",
 		MinMode:     workspace.ModeRead,
-		Tools:       []string{"git_inspect", "github_list_repos", "github_clone", "github_pr_status", "github_issue", "github_search"},
+		Tools:       []string{"git_inspect", "github_list_repos", "github_clone", "github_pr_status", "github_issue", "github_search", toolGitHubActions},
 	},
 	{
 		ID:          ScopeVCSWrite,
@@ -222,7 +224,7 @@ var canonicalCatalog = []ScopeDef{
 		Description: "Manage branches/commits, submit/rebase/comment/review/merge PRs, manage issues, and trigger CI actions.",
 		MinMode:     workspace.ModeWrite,
 		Implies:     []string{ScopeVCSRead},
-		Tools:       []string{"git_manage", "github_submit_pr", "github_merge_pr", "github_rebase", "github_pr_comment", "github_issue_manage", "github_pr_manage", "github_pr_review", "github_actions"},
+		Tools:       []string{"git_manage", "github_submit_pr", "github_merge_pr", "github_rebase", "github_pr_comment", "github_issue_manage", "github_pr_manage", "github_pr_review", toolGitHubActions},
 	},
 	{
 		ID:          ScopeFleetRead,
@@ -281,7 +283,7 @@ var canonicalCatalog = []ScopeDef{
 		Description: "Read redacted graft-agent configuration, proposals, revisions, and MCP resources (graft://*).",
 		MinMode:     workspace.ModeRead,
 		IsConfig:    true,
-		Tools:       []string{"agent_config_get", "agent_config_plan"},
+		Tools:       []string{"agent_config_get", "agent_config_plan", toolAgentConfigApply, toolAgentConfigPreset, toolAgentConfigLimits, toolAgentConfigToggle, toolAgentConfigProfiles, toolAgentConfigPermRule, toolAgentGitAccount, toolAgentPermPolicy, toolAgentPluginManage, toolAgentControl},
 	},
 	{
 		ID:          ScopeConfigWrite,
@@ -297,7 +299,7 @@ var canonicalCatalog = []ScopeDef{
 		ID:          ScopeLegacyExec,
 		Domain:      "legacy",
 		Title:       "Legacy Command Aliases",
-		Description: "Deprecated run_command, ssh_exec, and colab_exec aliases (only when --allow-legacy-run-command is enabled).",
+		Description: "Deprecated run_command, ssh_exec, and colab_exec aliases (only when capabilities.allow_legacy_run_command is enabled).",
 		MinMode:     workspace.ModeExec,
 		IsLegacy:    true,
 		Tools:       []string{"run_command", "ssh_exec", "colab_exec"},
