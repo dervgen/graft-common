@@ -140,11 +140,28 @@ func boolArgTrue(args map[string]any, key string) bool {
 	return ok && b
 }
 
+func hasAnyMutationNoteArg(args map[string]any) bool {
+	if len(args) == 0 {
+		return false
+	}
+	for _, k := range []string{"append_finding", "goal", "plan", "checklist", "findings"} {
+		v, exists := args[k]
+		if !exists || v == nil {
+			continue
+		}
+		if s, ok := v.(string); ok && strings.TrimSpace(s) == "" {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 func isDualModeReadAction(toolKey string, args map[string]any) bool {
 	act := actionArg(args)
 	switch toolKey {
 	case toolWorkspaceNotes:
-		return act == "" || act == actionGet
+		return (act == "" || act == actionGet) && !hasAnyMutationNoteArg(args)
 	case toolSandboxManage:
 		switch act {
 		case actionStatus, actionList, "get_limits", "list_trash":
