@@ -960,7 +960,6 @@ func FleetCatalog() []ToolSpec {
 						},
 					},
 				},
-				"required": []string{"action"},
 			},
 		},
 		{

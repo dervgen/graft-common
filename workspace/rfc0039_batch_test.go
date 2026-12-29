@@ -124,6 +124,41 @@ func TestReviewStoreBatchRecordAtomicAndRollback(t *testing.T) {
 	if len(afterMissing.Findings) != 2 {
 		t.Fatalf("missing delete leaked partial finding write: %d", len(afterMissing.Findings))
 	}
+
+	// Duplicate explicit finding_id, conflicting delete+upsert, and duplicate repo_updates must be rejected atomically.
+	_, err = store.BatchRecord(
+		"audit-1",
+		[]ReviewFinding{
+			{ID: "f_dup", Repo: "org/repo-a", Title: "First"},
+			{ID: "f_dup", Repo: "org/repo-a", Title: "Second"},
+		},
+		nil,
+		nil,
+	)
+	if !errors.Is(err, ErrReviewInvalid) {
+		t.Fatalf("expected ErrReviewInvalid on duplicate finding_id, got %v", err)
+	}
+	_, err = store.BatchRecord(
+		"audit-1",
+		[]ReviewFinding{{ID: res.SavedFindings[0].ID, Repo: "org/repo-a", Title: "Conflict"}},
+		nil,
+		[]string{res.SavedFindings[0].ID},
+	)
+	if !errors.Is(err, ErrReviewInvalid) {
+		t.Fatalf("expected ErrReviewInvalid on conflicting delete+upsert, got %v", err)
+	}
+	_, err = store.BatchRecord(
+		"audit-1",
+		nil,
+		[]ReviewRepoBatchUpdate{
+			{Repo: "org/repo-a", Update: ReviewRepoUpdate{Status: &statusReviewed}},
+			{Repo: "ORG/REPO-A", Update: ReviewRepoUpdate{Status: &statusReviewed}},
+		},
+		nil,
+	)
+	if !errors.Is(err, ErrReviewInvalid) {
+		t.Fatalf("expected ErrReviewInvalid on duplicate repo_updates, got %v", err)
+	}
 }
 
 func TestNotesStoreAppendFindingsBatch(t *testing.T) {

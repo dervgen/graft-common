@@ -834,20 +834,36 @@ func (s *ReviewStore) BatchRecord(id string, findings []ReviewFinding, repoUpdat
 		auto  bool
 	}
 	preppedFindings := make([]preppedFinding, 0, len(findings))
+	seenExplicitFindingIDs := make(map[string]bool, len(findings))
 	for i, f := range findings {
 		clean, auto, vErr := validateAndNormalizeFinding(f, now)
 		if vErr != nil {
 			return ReviewBatchRecordResult{}, fmt.Errorf("findings[%d]: %w", i, vErr)
 		}
+		if !auto {
+			if seenDel[clean.ID] {
+				return ReviewBatchRecordResult{}, fmt.Errorf("findings[%d]: %w: finding_id %q cannot appear in both delete_finding_ids and findings", i, ErrReviewInvalid, clean.ID)
+			}
+			if seenExplicitFindingIDs[clean.ID] {
+				return ReviewBatchRecordResult{}, fmt.Errorf("findings[%d]: %w: duplicate finding_id %q in batch", i, ErrReviewInvalid, clean.ID)
+			}
+			seenExplicitFindingIDs[clean.ID] = true
+		}
 		preppedFindings = append(preppedFindings, preppedFinding{clean: clean, auto: auto})
 	}
 
 	preppedRepos := make([]ReviewRepoBatchUpdate, 0, len(repoUpdates))
+	seenRepoKeys := make(map[string]bool, len(repoUpdates))
 	for i, ru := range repoUpdates {
 		repoKey, vErr := validateAndNormalizeRepoUpdate(ru.Repo, ru.Update)
 		if vErr != nil {
 			return ReviewBatchRecordResult{}, fmt.Errorf("repo_updates[%d]: %w", i, vErr)
 		}
+		lowRepo := strings.ToLower(repoKey)
+		if seenRepoKeys[lowRepo] {
+			return ReviewBatchRecordResult{}, fmt.Errorf("repo_updates[%d]: %w: duplicate repo %q in batch", i, ErrReviewInvalid, repoKey)
+		}
+		seenRepoKeys[lowRepo] = true
 		preppedRepos = append(preppedRepos, ReviewRepoBatchUpdate{Repo: repoKey, Update: ru.Update})
 	}
 
