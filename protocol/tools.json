@@ -789,7 +789,7 @@
       "required_mode": "read",
       "default_tier": "A",
       "network_class": "none",
-      "read_only": false,
+      "read_only": true,
       "destructive": false,
       "idempotent": true,
       "open_world": false,

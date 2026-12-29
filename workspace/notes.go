@@ -41,11 +41,12 @@ type WorkspaceNotes struct {
 
 // NotesUpdate specifies partial or full updates applied to a workspace's persisted notes.
 type NotesUpdate struct {
-	Goal          *string
-	Plan          *string
-	Checklist     *[]ChecklistItem
-	Findings      *[]string
-	AppendFinding string
+	Goal           *string
+	Plan           *string
+	Checklist      *[]ChecklistItem
+	Findings       *[]string
+	AppendFinding  string
+	AppendFindings []string
 }
 
 // NotesStore persists per-workspace scratchpads under <DataDir>/state/notes/<ws_id>.json
@@ -192,6 +193,16 @@ func (s *NotesStore) Set(wsID string, upd NotesUpdate) (WorkspaceNotes, error) {
 		cur.Findings = cleanFindings
 	}
 	if tf := strings.TrimSpace(upd.AppendFinding); tf != "" {
+		if len(cur.Findings) >= maxWorkspaceFindings {
+			return WorkspaceNotes{}, fmt.Errorf("%w: findings exceed maximum %d entries", ErrNotesInvalid, maxWorkspaceFindings)
+		}
+		cur.Findings = append(cur.Findings, tf)
+	}
+	for _, raw := range upd.AppendFindings {
+		tf := strings.TrimSpace(raw)
+		if tf == "" {
+			continue
+		}
 		if len(cur.Findings) >= maxWorkspaceFindings {
 			return WorkspaceNotes{}, fmt.Errorf("%w: findings exceed maximum %d entries", ErrNotesInvalid, maxWorkspaceFindings)
 		}

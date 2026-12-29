@@ -120,6 +120,7 @@ func TestDualModeToolMappingsParity(t *testing.T) {
 		{tool: "workspace_notes", args: nil, wantCall: ScopeWorkspaceRead, wantList: ScopeWorkspaceRead},
 		{tool: "workspace_notes", args: map[string]any{"action": "get"}, wantCall: ScopeWorkspaceRead, wantList: ScopeWorkspaceRead},
 		{tool: "workspace_notes", args: map[string]any{"action": "get", "append_finding": "mutating"}, wantCall: ScopeWorkspaceWrite, wantList: ScopeWorkspaceRead},
+		{tool: "workspace_notes", args: map[string]any{"action": "get", "append_findings": []any{"m1", "m2"}}, wantCall: ScopeWorkspaceWrite, wantList: ScopeWorkspaceRead},
 		{tool: "workspace_notes", args: map[string]any{"goal": "update-goal"}, wantCall: ScopeWorkspaceWrite, wantList: ScopeWorkspaceRead},
 		{tool: "workspace_notes", args: map[string]any{"action": "set"}, wantCall: ScopeWorkspaceWrite, wantList: ScopeWorkspaceRead},
 		{tool: "workspace_notes", args: map[string]any{"action": "clear"}, wantCall: ScopeWorkspaceWrite, wantList: ScopeWorkspaceRead},
@@ -142,6 +143,10 @@ func TestDualModeToolMappingsParity(t *testing.T) {
 		{tool: "review_ledger", args: map[string]any{"action": "export"}, wantCall: ScopeFleetRead, wantList: ScopeFleetRead},
 		{tool: "review_ledger", args: map[string]any{"action": "create"}, wantCall: ScopeFleetWrite, wantList: ScopeFleetRead},
 		{tool: "review_ledger", args: map[string]any{"action": "upsert_finding"}, wantCall: ScopeFleetWrite, wantList: ScopeFleetRead},
+		{tool: "review_ledger", args: map[string]any{"action": "batch_record"}, wantCall: ScopeFleetWrite, wantList: ScopeFleetRead},
+		{tool: "fleet_inspect", args: map[string]any{"action": "review_next_batch"}, wantCall: ScopeFleetRead, wantList: ScopeFleetRead},
+		{tool: "fleet_inspect", args: map[string]any{"action": "review_export"}, wantCall: ScopeFleetRead, wantList: ScopeFleetRead},
+		{tool: "fleet_inspect", args: map[string]any{"action": "fleet_list"}, wantCall: ScopeFleetRead, wantList: ScopeFleetRead},
 		// agent_config_set_preset: preset omitted or dry_run omitted/true -> config:read; preset with dry_run=false -> config:write
 		{tool: "agent_config_set_preset", args: nil, wantCall: ScopeConfigRead, wantList: ScopeConfigRead},
 		{tool: "agent_config_set_preset", args: map[string]any{"preset": "strict"}, wantCall: ScopeConfigRead, wantList: ScopeConfigRead},
