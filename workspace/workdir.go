@@ -117,11 +117,13 @@ type HeadSnapshot struct {
 // RoMountSpec declares a read-only sibling repository mounted under /workspace/<Alias>
 // inside a Workdir's sandbox.
 type RoMountSpec struct {
-	Alias             string `json:"alias"`
-	Repo              string `json:"repo"`
-	SourceWorkspaceID string `json:"source_workspace_id,omitempty"`
-	BaseSHA           string `json:"base_sha,omitempty"`
-	Root              string `json:"-"`
+	Alias             string        `json:"alias"`
+	Repo              string        `json:"repo"`
+	SourceWorkspaceID string        `json:"source_workspace_id,omitempty"`
+	BaseSHA           string        `json:"base_sha,omitempty"`
+	BaseRef           string        `json:"base_ref,omitempty"`
+	BaseRefSource     BaseRefSource `json:"base_ref_source,omitempty"`
+	Root              string        `json:"-"`
 }
 
 // Worktree represents one mutable repository checkout attached to a Workdir.
@@ -134,6 +136,8 @@ type Worktree struct {
 	SourceWorkspaceID string             `json:"source_workspace_id,omitempty"`
 	Branch            string             `json:"branch"`
 	BaseSHA           string             `json:"base_sha,omitempty"`
+	BaseRef           string             `json:"base_ref,omitempty"`
+	BaseRefSource     BaseRefSource      `json:"base_ref_source,omitempty"`
 	RepoURL           string             `json:"repo_url,omitempty"`
 	BoundKeyID        string             `json:"bound_key_id,omitempty"`
 	Backend           StorageBackendKind `json:"backend"`
@@ -183,11 +187,13 @@ func (w Workdir) ActivityTime() time.Time {
 }
 
 type persistedRoMountSpec struct {
-	Alias             string `json:"alias"`
-	Repo              string `json:"repo"`
-	SourceWorkspaceID string `json:"source_workspace_id,omitempty"`
-	BaseSHA           string `json:"base_sha,omitempty"`
-	Root              string `json:"root,omitempty"`
+	Alias             string        `json:"alias"`
+	Repo              string        `json:"repo"`
+	SourceWorkspaceID string        `json:"source_workspace_id,omitempty"`
+	BaseSHA           string        `json:"base_sha,omitempty"`
+	BaseRef           string        `json:"base_ref,omitempty"`
+	BaseRefSource     BaseRefSource `json:"base_ref_source,omitempty"`
+	Root              string        `json:"root,omitempty"`
 }
 
 type persistedWorktree struct {
@@ -198,6 +204,8 @@ type persistedWorktree struct {
 	SourceWorkspaceID string             `json:"source_workspace_id,omitempty"`
 	Branch            string             `json:"branch"`
 	BaseSHA           string             `json:"base_sha,omitempty"`
+	BaseRef           string             `json:"base_ref,omitempty"`
+	BaseRefSource     BaseRefSource      `json:"base_ref_source,omitempty"`
 	RepoURL           string             `json:"repo_url,omitempty"`
 	BoundKeyID        string             `json:"bound_key_id,omitempty"`
 	Backend           StorageBackendKind `json:"backend"`

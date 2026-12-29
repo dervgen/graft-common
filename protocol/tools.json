@@ -536,7 +536,7 @@
       "category": "workspace",
       "required_mode": "write",
       "default_tier": "A",
-      "network_class": "none",
+      "network_class": "optional_host_git",
       "read_only": false,
       "destructive": false,
       "idempotent": false,

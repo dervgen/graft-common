@@ -21,6 +21,8 @@ type persistedWorkspace struct {
 	SyncedAt        time.Time      `json:"synced_at,omitzero"`
 	PRState         string         `json:"pr_state,omitempty"`
 	BaseSHA         string         `json:"base_sha,omitempty"`
+	BaseRef         string         `json:"base_ref,omitempty"`
+	BaseRefSource   BaseRefSource  `json:"base_ref_source,omitempty"`
 	ID              string         `json:"id"`
 	PRURL           string         `json:"pr_url,omitempty"`
 	PRHeadBranch    string         `json:"pr_head_branch,omitempty"`

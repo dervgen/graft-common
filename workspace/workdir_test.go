@@ -262,3 +262,130 @@ func TestWorkdirEvictionAndConcurrentLocks(t *testing.T) {
 		t.Fatalf("counter = %d, want 8", counter)
 	}
 }
+
+func TestRFC0041BaseRefSourceAndPersistenceRoundTrip(t *testing.T) {
+	validSources := []BaseRefSource{
+		BaseRefSourceExplicitSHA,
+		BaseRefSourceExplicitRef,
+		BaseRefSourceRemoteHead,
+		BaseRefSourceRemoteDefault,
+		BaseRefSourceRemoteHint,
+		BaseRefSourceLocalDefault,
+		BaseRefSourceLocalHead,
+	}
+	for _, s := range validSources {
+		if !s.Valid() {
+			t.Fatalf("expected BaseRefSource %q to be valid", s)
+		}
+	}
+	for _, bad := range []BaseRefSource{"", "remote_latest", "HEAD"} {
+		if bad.Valid() {
+			t.Fatalf("expected BaseRefSource %q to be invalid", bad)
+		}
+	}
+
+	dir := t.TempDir()
+	wsPath := filepath.Join(dir, "workspaces.json")
+	wsReg, err := NewPersistentRegistry(wsPath)
+	if err != nil {
+		t.Fatalf("NewPersistentRegistry: %v", err)
+	}
+	now := time.Date(2026, 12, 29, 8, 0, 0, 0, time.UTC)
+	if err := wsReg.Register(Workspace{
+		ID:            "ws_session_1",
+		Repo:          "dervgen/graft-client",
+		Branch:        "main",
+		BaseSHA:       strings.Repeat("a", 40),
+		BaseRef:       "origin/main",
+		BaseRefSource: BaseRefSourceRemoteHead,
+		Root:          "/sandbox/ws_session_1",
+		Mode:          ModeWrite,
+		Kind:          KindSession,
+		CreatedAt:     now,
+	}); err != nil {
+		t.Fatalf("Register session workspace: %v", err)
+	}
+	wsReloaded, err := NewPersistentRegistry(wsPath)
+	if err != nil {
+		t.Fatalf("reload NewPersistentRegistry: %v", err)
+	}
+	gotWS, err := wsReloaded.Get("ws_session_1")
+	if err != nil {
+		t.Fatalf("Get reloaded workspace: %v", err)
+	}
+	if gotWS.BaseRef != "origin/main" || gotWS.BaseRefSource != BaseRefSourceRemoteHead {
+		t.Fatalf("workspace base_ref round-trip mismatch: got (%q, %q)", gotWS.BaseRef, gotWS.BaseRefSource)
+	}
+
+	wdPath := filepath.Join(dir, "workdirs.json")
+	wdReg, err := NewPersistentWorkdirRegistry(wdPath)
+	if err != nil {
+		t.Fatalf("NewPersistentWorkdirRegistry: %v", err)
+	}
+	wdID := "wd_aabbccddeeff"
+	wtID := "wt_112233445566"
+	if err := wdReg.RegisterWorkdir(Workdir{
+		ID:        wdID,
+		Mode:      ModeExec,
+		Root:      "/sandbox/workdirs/" + wdID,
+		CreatedAt: now,
+		RoMounts: map[string]RoMountSpec{
+			"common": {
+				Alias:         "common",
+				Repo:          "dervgen/graft-common",
+				BaseSHA:       strings.Repeat("b", 40),
+				BaseRef:       "origin/main",
+				BaseRefSource: BaseRefSourceRemoteDefault,
+				Root:          "/sandbox/heads/common/bbb",
+			},
+		},
+		Worktrees: map[string]Worktree{
+			"client": {
+				ID:            wtID,
+				WorkdirID:     wdID,
+				Alias:         "client",
+				Repo:          "dervgen/graft-client",
+				Branch:        "graft/" + wdID + "/client",
+				BaseSHA:       strings.Repeat("c", 40),
+				BaseRef:       "origin/main",
+				BaseRefSource: BaseRefSourceRemoteHead,
+				Backend:       StorageBackendGitWorktree,
+				Root:          "/sandbox/workdirs/" + wdID + "/repos/client",
+				CreatedAt:     now,
+			},
+		},
+	}); err != nil {
+		t.Fatalf("RegisterWorkdir: %v", err)
+	}
+	wdReloaded, err := NewPersistentWorkdirRegistry(wdPath)
+	if err != nil {
+		t.Fatalf("reload NewPersistentWorkdirRegistry: %v", err)
+	}
+	gotWD, err := wdReloaded.GetWorkdir(wdID)
+	if err != nil {
+		t.Fatalf("GetWorkdir reloaded: %v", err)
+	}
+	if rm := gotWD.RoMounts["common"]; rm.BaseRef != "origin/main" || rm.BaseRefSource != BaseRefSourceRemoteDefault {
+		t.Fatalf("RoMount base_ref round-trip mismatch: %+v", rm)
+	}
+	if wt := gotWD.Worktrees["client"]; wt.BaseRef != "origin/main" || wt.BaseRefSource != BaseRefSourceRemoteHead {
+		t.Fatalf("Worktree base_ref round-trip mismatch: %+v", wt)
+	}
+
+	// Legacy JSON payload without base_ref/base_ref_source must unmarshal cleanly with omitempty.
+	rawLegacy := `{"id":"wt_001122334455","workdir_id":"wd_001122334455","alias":"demo","repo":"demo","branch":"main","base_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","backend":"git_worktree","created_at":"2026-12-29T00:00:00Z"}`
+	var legacyWT Worktree
+	if err := json.Unmarshal([]byte(rawLegacy), &legacyWT); err != nil {
+		t.Fatalf("unmarshal legacy Worktree: %v", err)
+	}
+	if legacyWT.BaseRef != "" || legacyWT.BaseRefSource != "" {
+		t.Fatalf("expected empty base_ref fields on legacy JSON, got %+v", legacyWT)
+	}
+	reEncoded, err := json.Marshal(legacyWT)
+	if err != nil {
+		t.Fatalf("marshal legacy Worktree: %v", err)
+	}
+	if strings.Contains(string(reEncoded), "base_ref") {
+		t.Fatalf("expected omitempty on empty base_ref fields, got %s", string(reEncoded))
+	}
+}
