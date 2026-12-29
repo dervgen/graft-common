@@ -48,7 +48,10 @@ if [[ -n "${bad_reqs}" ]]; then
   fail=1
 fi
 
-mapfile -t pkg_dirs < <(
+pkg_dirs=()
+while IFS= read -r pkg; do
+  [[ -n "${pkg}" ]] && pkg_dirs+=("${pkg}")
+done < <(
   find . -mindepth 2 -maxdepth 2 -type f -name '*.go' ! -name '*_test.go' \
     | sed 's|^\./||; s|/.*||' \
     | LC_ALL=C sort -u

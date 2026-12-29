@@ -1,6 +1,6 @@
 # Contributing to `graft-common`
 
-Thank you for your interest in contributing to `graft-common`! This repository provides the Apache-2.0 shared domain contract packages (`configspec`, `mcpscope`, `nodelabels`, `protocol`, `toolspec`, `workspace`) and embedded SSOT assets (`protocol/tools.json`, `protocol/contract.json`, `protocol/design-tokens.json`) consumed by `graft-client` and `graft-server`.
+Thank you for your interest in contributing to `graft-common`! This repository provides the Apache-2.0 shared domain contract packages (`configspec`, `mcpscope`, `nodelabels`, `protocol`, `redact`, `toolspec`, `workspace`) and embedded SSOT assets (`protocol/tools.json`, `protocol/contract.json`, `protocol/design-tokens.json`) consumed by `graft-client` and `graft-server`.
 
 ## Scope & Design Principles
 
