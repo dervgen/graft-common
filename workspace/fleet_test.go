@@ -47,7 +47,7 @@ func TestFleetStoreAndManifestParsing(t *testing.T) {
 		"https://localhost./org/repo",
 		"https://169.254.169.254/org/repo",
 		"https://10.0.0.1/org/repo",
-		"https://100.64.0.1/org/repo",
+		"https://100.64.250.1/org/repo",
 		"https://[fe80::1%25eth0]/org/repo",
 		"https://2130706433/org/repo",
 		"https://0x7f000001/org/repo",
