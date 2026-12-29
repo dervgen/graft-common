@@ -55,11 +55,26 @@ mapfile -t pkg_dirs < <(
 )
 pkg_count="${#pkg_dirs[@]}"
 
-tool_count="$(python3 - "toolspec/catalog.go" <<'PY'
-import re, sys
-src = open(sys.argv[1], encoding="utf-8").read()
-src = re.sub(r'func Legacy\w+Catalog\(\)[\s\S]*?\n\}', '', src)
-print(len(re.findall(r'^\s*Name:\s*"', src, re.M)))
+tool_count="$(python3 - <<'PY'
+import glob, json, re
+total = 0
+for p in sorted(glob.glob("toolspec/catalog*.go")):
+    if p.endswith("_test.go") or p.endswith("_policy.go"):
+        continue
+    src = open(p, encoding="utf-8").read()
+    src = re.sub(r'func Legacy\w+Catalog\(\)[\s\S]*?\n\}', '', src)
+    total += len(re.findall(r'^\s*Name:\s*"', src, re.M))
+doc = json.load(open("protocol/tools.json", encoding="utf-8"))
+json_count = sum(1 for t in doc.get("active_tools", []) if t.get("scope") == "agent")
+if total != json_count:
+    raise SystemExit(f"tool count mismatch: toolspec/catalog*.go={total} vs protocol/tools.json={json_count}")
+print(total)
+PY
+)"
+preset_count="$(python3 - "protocol/curated_presets.json" <<'PY'
+import json, sys
+doc = json.load(open(sys.argv[1], encoding="utf-8"))
+print(len(doc.get("presets", [])))
 PY
 )"
 err_count="$(grep -Ec '^\s*ErrCode[A-Za-z0-9_]+\s+ErrorCode\s*=' toolspec/errors.go)"
@@ -78,4 +93,4 @@ done
 if [[ "${fail}" -ne 0 ]]; then
   exit 1
 fi
-echo "ssot-check OK: packages=${pkg_count} tools=${tool_count} error_codes=${err_count}"
+echo "ssot-check OK: packages=${pkg_count} tools=${tool_count} presets=${preset_count} error_codes=${err_count}"
