@@ -64,13 +64,16 @@ func DefaultCatalog() []ToolSpec {
 	specs := []ToolSpec{
 		{
 			Name:         "list_workspaces",
-			Description:  "List active baseline workspaces, host bare mirrors, enabled server capabilities, and optional read-only sandbox status/limits (call this before fork_workspace; prefer include_sandbox_status/include_limits over sandbox_manage for read-only inspection).",
+			Description:  "List active baseline workspaces, host bare mirrors, enabled server capabilities, and optional read-only sandbox status/limits (call this before fork_workspace; default hides other sessions' worktrees to avoid cross-branch noise — pass all=true for a zero-popup read-only view of all active session workspaces and workdirs).",
 			RequiredMode: workspace.ModeRead,
 			Annotations:  readOnlyAnn("List Workspaces"),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"include_workdirs":       map[string]any{"type": "boolean", "description": "When true, include active session workdirs and their attached worktrees in the response."},
+					"all":                    map[string]any{"type": "boolean", "description": "When true, include all active session workspaces and multi-repo workdirs across conversations (zero-popup read-only equivalent of --all; keep false in normal new chats to avoid cross-branch noise)."},
+					"repo":                   map[string]any{"type": "string", "description": "Optional case-insensitive repository name substring filter applied to session_workspaces when all=true."},
+					"limit":                  map[string]any{"type": "integer", "minimum": 1, "maximum": 200, "description": "Optional maximum number of session_workspaces returned when all=true (default 50, max 200; sorted most recently used first)."},
+					"include_workdirs":       map[string]any{"type": "boolean", "description": "When true, include active multi-repo workdirs owned by the current session (automatically included for all active workdirs when all=true)."},
 					"include_sandbox_status": map[string]any{"type": "boolean", "description": "When true, include read-only sandbox capacity, disk usage, and GC health (zero-prompt alternative to sandbox_manage action='status')."},
 					"include_limits":         map[string]any{"type": "boolean", "description": "When true, include read-only live workspace limits and auto-GC settings (zero-prompt alternative to sandbox_manage action='get_limits')."},
 				},
