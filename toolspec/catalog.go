@@ -45,13 +45,15 @@ func DefaultCatalog() []ToolSpec {
 	return attachOutputSchemas([]ToolSpec{
 		{
 			Name:         "list_workspaces",
-			Description:  "List active baseline workspaces, host bare mirrors, and enabled server capabilities (call this before fork_workspace; session forks are hidden).",
+			Description:  "List active baseline workspaces, host bare mirrors, enabled server capabilities, and optional read-only sandbox status/limits (call this before fork_workspace; prefer include_sandbox_status/include_limits over sandbox_manage for read-only inspection).",
 			RequiredMode: workspace.ModeRead,
 			Annotations:  readOnlyAnn("List Workspaces"),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"include_workdirs": map[string]any{"type": "boolean", "description": "When true, include active session workdirs and their attached worktrees in the response."},
+					"include_workdirs":       map[string]any{"type": "boolean", "description": "When true, include active session workdirs and their attached worktrees in the response."},
+					"include_sandbox_status": map[string]any{"type": "boolean", "description": "When true, include read-only sandbox capacity, disk usage, and GC health (zero-prompt alternative to sandbox_manage action='status')."},
+					"include_limits":         map[string]any{"type": "boolean", "description": "When true, include read-only live workspace limits and auto-GC settings (zero-prompt alternative to sandbox_manage action='get_limits')."},
 				},
 			},
 		},
@@ -193,7 +195,7 @@ func DefaultCatalog() []ToolSpec {
 		},
 		{
 			Name:         "sandbox_manage",
-			Description:  "Unified sandbox & workspace maintenance: inspect capacity/disk/GC health (status), list all session/baseline workspaces and workdirs (list), reclaim expired/merged/idle/orphaned workspaces & workdirs (cleanup/delete/gc_now), pin/unpin or extend TTL (pin/unpin/extend_ttl), inspect or update live workspace limits & auto-GC policy (get_limits/set_limits), and manage archived dirty patches (list_trash/purge_trash).",
+			Description:  "Unified sandbox & workspace maintenance: reclaim expired/merged/idle/orphaned workspaces & workdirs (cleanup/delete/gc_now), pin/unpin or extend TTL (pin/unpin/extend_ttl), update live workspace limits & auto-GC policy (set_limits), manage archived dirty patches (list_trash/purge_trash), or inspect status/list/get_limits (prefer read-only list_workspaces with include_sandbox_status/include_limits to avoid unnecessary confirmation prompts).",
 			RequiredMode: workspace.ModeRead,
 			Annotations:  destructiveAnn("Manage Sandbox & Workspaces"),
 			InputSchema: map[string]any{
@@ -358,7 +360,7 @@ func DefaultCatalog() []ToolSpec {
 		},
 		{
 			Name:         "git_inspect",
-			Description:  "Inspect workspace git state (status, conflicts, diff_stat, diff, log, show, or blame; supports safe base_ref/head_ref ranges and 48 KiB diff pagination).",
+			Description:  "Inspect workspace git state (status, conflicts, diff_stat, diff, log, show, blame, branch_list, or stash_list; supports safe base_ref/head_ref ranges and 48 KiB diff pagination; zero-prompt read-only alternative to git_manage branch_list/stash_list).",
 			RequiredMode: workspace.ModeRead,
 			Annotations:  readOnlyAnn("Inspect Git"),
 			InputSchema: map[string]any{
@@ -367,8 +369,8 @@ func DefaultCatalog() []ToolSpec {
 					"workspace_id": wsProp,
 					"action": map[string]any{
 						"type":        "string",
-						"enum":        []string{"status", "conflicts", "diff_stat", "diff", "log", "show", "blame"},
-						"description": "Inspection action: status, conflicts, diff_stat, diff, log, show, or blame.",
+						"enum":        []string{"status", "conflicts", "diff_stat", "diff", "log", "show", "blame", "branch_list", "stash_list"},
+						"description": "Inspection action: status, conflicts, diff_stat, diff, log, show, blame, branch_list, or stash_list.",
 					},
 					"base_ref":      map[string]any{"type": "string", "description": "Optional single commit, branch, or ref (e.g. main, HEAD~1, or refs/graft/sync-base)."},
 					"head_ref":      map[string]any{"type": "string", "description": "Optional second commit/ref paired with base_ref to compare base_ref...head_ref (or ..)."},
@@ -497,7 +499,7 @@ func DefaultCatalog() []ToolSpec {
 		},
 		{
 			Name:         "format_code",
-			Description:  "Format source files inside a writable exec workspace using an allowlisted formatter (auto-detected or explicit tool); pass check_only=true to verify without modifying files.",
+			Description:  "Format source files inside a writable exec workspace using an allowlisted formatter (auto-detected or explicit tool); for read-only format checks prefer zero-prompt run_check(checks=[\"fmt_check\"]) instead of check_only=true.",
 			RequiredMode: workspace.ModeExec,
 			Annotations:  safeExecAnn("Format Code"),
 			InputSchema: map[string]any{
@@ -662,7 +664,7 @@ func DefaultCatalog() []ToolSpec {
 		},
 		{
 			Name:         "workspace_notes",
-			Description:  "Persist or inspect per-workspace task goal, plan, checklist, and findings outside git diff (surfaced automatically by workspace_context).",
+			Description:  "Persist per-workspace task goal, plan, checklist, and batched findings outside git diff (for read-only inspection prefer zero-prompt workspace_context(include=[\"notes\"]) instead of action='get'; batch multiple findings via append_findings in one call).",
 			RequiredMode: workspace.ModeWrite,
 			Annotations: ToolAnnotations{
 				Title:           "Workspace Notes",
@@ -678,7 +680,7 @@ func DefaultCatalog() []ToolSpec {
 					"action": map[string]any{
 						"type":        "string",
 						"enum":        []string{"get", "set", "clear"},
-						"description": "Action: get (default), set (update goal/plan/checklist/findings), or clear.",
+						"description": "Action: get (default; prefer read-only workspace_context(include=[\"notes\"])), set (update goal/plan/checklist/findings/append_findings), or clear.",
 					},
 					"goal": map[string]any{"type": "string", "description": "Concise task objective for action='set'."},
 					"plan": map[string]any{"type": "string", "description": "Structured execution plan markdown for action='set'."},
@@ -699,7 +701,12 @@ func DefaultCatalog() []ToolSpec {
 						"items":       map[string]any{"type": "string"},
 						"description": "Full replacement list of key findings for action='set'.",
 					},
-					"append_finding":   map[string]any{"type": "string", "description": "Append a single finding without overwriting existing findings."},
+					"append_finding": map[string]any{"type": "string", "description": "Append a single finding without overwriting existing findings."},
+					"append_findings": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "Batch-append multiple findings (up to 50) in one call without overwriting existing findings (prefer over repeated append_finding calls).",
+					},
 					"switch_workspace": map[string]any{"type": "boolean", "description": "Explicitly allow switching away from the session's bound workspace."},
 				},
 				"required": []string{"workspace_id"},
@@ -707,7 +714,7 @@ func DefaultCatalog() []ToolSpec {
 		},
 		{
 			Name:         "git_manage",
-			Description:  "Execute guarded local Git workflow operations on the host control plane (branch_list, branch_create, branch_switch, branch_delete, stage, unstage, commit, stash_push, stash_list, stash_pop, stash_drop, cherry_pick, revert, reset, tag_create, tag_delete, fetch, pull; enforces core.hooksPath=/dev/null, protected-branch guardrails, and confirm=true on destructive resets or unmerged branch deletes).",
+			Description:  "Execute guarded local Git workflow operations on the host control plane (branch_create, branch_switch, branch_delete, stage, unstage, commit [supports compound create_branch + stage_paths/stage_all in one call], stash_push, stash_pop, stash_drop, cherry_pick, revert, reset, tag_create, tag_delete, fetch, pull; for read-only branch_list/stash_list prefer zero-prompt git_inspect; enforces core.hooksPath=/dev/null, protected-branch guardrails, and confirm=true on destructive resets or unmerged branch deletes).",
 			RequiredMode: workspace.ModeWrite,
 			Annotations:  destructiveAnn("Manage Local Git"),
 			InputSchema: map[string]any{
@@ -725,11 +732,14 @@ func DefaultCatalog() []ToolSpec {
 							"cherry_pick", "revert", "reset",
 							"tag_create", "tag_delete", "fetch", "pull",
 						},
-						"description": "Guarded local Git operation to execute on the host.",
+						"description": "Guarded local Git operation to execute on the host (prefer git_inspect for read-only branch_list/stash_list).",
 					},
 					"branch":           map[string]any{"type": "string", "description": "Target branch name for branch_create, branch_switch, or branch_delete (protected branches cannot be deleted or mutated directly)."},
+					"create_branch":    map[string]any{"type": "string", "description": "Optional non-protected feature branch name to create and check out before committing in action='commit' (replaces separate branch_create + commit calls)."},
 					"base_ref":         map[string]any{"type": "string", "description": "Optional base commit/branch/ref for branch_create, cherry_pick, revert, reset, or tag_create."},
 					"paths":            map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Workspace-relative file paths for stage or unstage (sensitive paths are rejected)."},
+					"stage_paths":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional workspace-relative file paths to stage immediately before committing in action='commit' (sensitive paths are rejected; replaces separate stage + commit calls)."},
+					"stage_all":        map[string]any{"type": "boolean", "description": "When true in action='commit', stage all non-sensitive workspace changes before committing (mutually exclusive with stage_paths)."},
 					"message":          map[string]any{"type": "string", "description": "Commit, stash, or annotated tag message."},
 					"amend":            map[string]any{"type": "boolean", "description": "When true on action='commit', amend the latest unpushed local commit (Tier B)."},
 					"mode":             map[string]any{"type": "string", "enum": []string{"soft", "mixed", "hard"}, "description": "Reset mode for action='reset' (default 'mixed'; 'hard' requires Tier C confirm=true)."},
@@ -853,7 +863,7 @@ func FleetCatalog() []ToolSpec {
 	return []ToolSpec{
 		{
 			Name:         "fleet_manage",
-			Description:  "Manage repo-agnostic repository fleets (list, get, upsert, delete, import_manifest from JSON/YAML/Markdown-YAML, sync baseline mirrors, sync_status). Does not rebind the active session workspace.",
+			Description:  "Mutate repo-agnostic repository fleets (upsert, delete, import_manifest from JSON/YAML/Markdown-YAML, sync baseline mirrors; for read-only list/get/sync_status prefer zero-prompt fleet_inspect). Does not rebind the active session workspace.",
 			RequiredMode: workspace.ModeRead,
 			Annotations: ToolAnnotations{
 				Title:           "Manage Repo Fleets",
@@ -900,7 +910,7 @@ func FleetCatalog() []ToolSpec {
 		},
 		{
 			Name:         "fleet_inspect",
-			Description:  "Read-only cross-repo inspection across a fleet or workspace_ids[] (overview with manifests/deps/rules/drift, fair-budget search, cross-repo read_batch up to 6 slices, and incremental diff_since). Never modifies bound session workspace.",
+			Description:  "Read-only cross-repo fleet and review-ledger inspection (overview, search, read_batch up to 6 slices, diff_since, plus zero-prompt fleet_list, fleet_get, sync_status, review_list, review_get, review_summary, review_next_batch, and review_export). Never mutates workspaces or triggers write confirmation prompts.",
 			RequiredMode: workspace.ModeRead,
 			Annotations:  readOnlyToolAnnotations("Inspect Repo Fleet"),
 			InputSchema: map[string]any{
@@ -908,16 +918,23 @@ func FleetCatalog() []ToolSpec {
 				"properties": map[string]any{
 					"action": map[string]any{
 						"type":        "string",
-						"enum":        []string{"overview", "search", "read_batch", "diff_since"},
-						"description": "Inspection action (default 'overview').",
+						"enum":        []string{"overview", "search", "read_batch", "diff_since", "fleet_list", "fleet_get", "sync_status", "review_list", "review_get", "review_summary", "review_next_batch", "review_export"},
+						"description": "Read-only inspection action (default 'overview'). Prefer fleet_list/fleet_get/sync_status over fleet_manage reads, and review_list/review_get/review_summary/review_next_batch/review_export over review_ledger reads.",
 					},
-					"fleet_id":         map[string]any{"type": "string", "description": "Optional target fleet_id (falls back to workspace_ids or all active baselines)."},
+					"fleet_id":         map[string]any{"type": "string", "description": "Optional target fleet_id (required for fleet_get; optional for overview/search/sync_status)."},
+					"sync_id":          map[string]any{"type": "string", "description": "Optional sync job ID for action='sync_status'."},
 					"workspace_ids":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional explicit list of baseline/workspace IDs (max 64)."},
 					"repos":            map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional repo name filter within the target set."},
+					"repo":             map[string]any{"type": "string", "description": "Optional repository filter for action='review_get'."},
 					"tags":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional fleet tag filter."},
-					"review_id":        map[string]any{"type": "string", "description": "Optional review campaign ID to overlay review status/reviewed_sha/drifted or drive diff_since."},
+					"tag":              map[string]any{"type": "string", "description": "Optional tag filter for action='review_next_batch'."},
+					"review_id":        map[string]any{"type": "string", "description": "Review campaign ID for review_get/review_summary/review_next_batch/review_export or to overlay status/drift on overview/diff_since."},
+					"status":           map[string]any{"type": "string", "description": "Optional status filter for action='review_get'."},
+					"severity":         map[string]any{"type": "string", "enum": []string{"P0", "P1", "P2", "P3"}, "description": "Optional severity filter for action='review_get'."},
+					"batch_size":       map[string]any{"type": "integer", "description": "Repos returned by action='review_next_batch' (default 5, max 10)."},
+					"max_bytes":        map[string]any{"type": "integer", "description": "Maximum bytes per page for action='review_export' (default and max 49152)."},
 					"since_shas":       map[string]any{"type": "object", "description": "Optional map of repo or workspace_id -> base SHA for action='diff_since'."},
-					"offset":           map[string]any{"type": "integer", "description": "Repository pagination offset (default 0)."},
+					"offset":           map[string]any{"type": "integer", "description": "Pagination offset for overview/diff_since/review_export (default 0)."},
 					"limit":            map[string]any{"type": "integer", "description": "Maximum repos per overview/diff_since page (default 20, max 50)."},
 					"query":            map[string]any{"type": "string", "description": "Search literal or regex query for action='search'."},
 					"glob":             map[string]any{"type": "string", "description": "Optional filename/path glob filter for action='search'."},
@@ -948,7 +965,7 @@ func FleetCatalog() []ToolSpec {
 		},
 		{
 			Name:         "review_ledger",
-			Description:  "Persistent cross-conversation, cross-repo audit campaign ledger stored outside git trees (list, create, get, summary, next_batch, update_repo, upsert_finding, delete_finding, export Markdown). Tracks reviewed_sha drift and structured P0-P3 findings.",
+			Description:  "Persistent cross-conversation, cross-repo audit campaign ledger stored outside git trees. Prefer action='batch_record' to atomically persist multiple findings (up to 50), repo_updates (up to 20), and delete_finding_ids in ONE call instead of fanning out parallel upsert_finding/update_repo calls. For zero-prompt read-only queries (list/get/summary/next_batch/export), prefer fleet_inspect(action='review_*').",
 			RequiredMode: workspace.ModeRead,
 			Annotations: ToolAnnotations{
 				Title:           "Cross-Repo Review Ledger",
@@ -962,14 +979,14 @@ func FleetCatalog() []ToolSpec {
 				"properties": map[string]any{
 					"action": map[string]any{
 						"type":        "string",
-						"enum":        []string{"list", "create", "get", "summary", "next_batch", "update_repo", "upsert_finding", "delete_finding", "export"},
-						"description": "Ledger action (default 'list'). Mutating actions require write mode.",
+						"enum":        []string{"list", "create", "get", "summary", "next_batch", "update_repo", "upsert_finding", "delete_finding", "batch_record", "export"},
+						"description": "Ledger action (default 'list'). Prefer action='batch_record' for multi-finding/multi-repo writes in one call, and prefer read-only fleet_inspect(action='review_*') for list/get/summary/next_batch/export.",
 					},
 					"review_id":      map[string]any{"type": "string", "description": "Review campaign identifier matching ^[a-z0-9][a-z0-9_-]{1,31}$."},
 					"title":          map[string]any{"type": "string", "description": "Campaign title or finding title depending on action."},
 					"goal":           map[string]any{"type": "string", "description": "Optional campaign objective/scope."},
 					"fleet_id":       map[string]any{"type": "string", "description": "Optional fleet_id to populate repos on action='create'."},
-					"repos":          map[string]any{"type": "array", "items": map[string]any{"oneOf": []any{map[string]any{"type": "string"}, map[string]any{"type": "object"}}}, "description": "Optional explicit repository entries on action='create'."},
+					"repos":          map[string]any{"type": "array", "items": map[string]any{"oneOf": []any{map[string]any{"type": "string"}, map[string]any{"type": "object"}}}, "description": "Optional explicit repository entries on action='create' (also accepted as alias for repo_updates on action='batch_record')."},
 					"repo":           map[string]any{"type": "string", "description": "Target repository key for update_repo, upsert_finding, or get filter."},
 					"workspace_id":   map[string]any{"type": "string", "description": "Optional associated baseline workspace_id."},
 					"status":         map[string]any{"type": "string", "description": "Repo status (pending|in_progress|reviewed|skipped|blocked) or finding status (open|fixed|wontfix|issue_filed)."},
@@ -987,8 +1004,52 @@ func FleetCatalog() []ToolSpec {
 					"evidence":       map[string]any{"type": "string", "description": "Concrete grounded evidence snippet/summary."},
 					"recommendation": map[string]any{"type": "string", "description": "Recommended remediation."},
 					"issue_url":      map[string]any{"type": "string", "description": "Optional http(s) URL of a linked GitHub Issue."},
-					"offset":         map[string]any{"type": "integer", "description": "Byte offset for action='export' pagination (default 0)."},
-					"max_bytes":      map[string]any{"type": "integer", "description": "Maximum bytes per export page (default and max 49152)."},
+					"findings": map[string]any{
+						"type":        "array",
+						"description": "For action='batch_record': up to 50 structured findings to upsert atomically in one call.",
+						"items": map[string]any{
+							"type": "object",
+							"properties": map[string]any{
+								"finding_id":     map[string]any{"type": "string"},
+								"repo":           map[string]any{"type": "string"},
+								"workspace_id":   map[string]any{"type": "string"},
+								"severity":       map[string]any{"type": "string", "enum": []string{"P0", "P1", "P2", "P3"}},
+								"category":       map[string]any{"type": "string", "enum": []string{"arch", "security", "quality", "debt", "docs", "deps", "perf", "test"}},
+								"path":           map[string]any{"type": "string"},
+								"line":           map[string]any{"type": "integer"},
+								"title":          map[string]any{"type": "string"},
+								"evidence":       map[string]any{"type": "string"},
+								"recommendation": map[string]any{"type": "string"},
+								"status":         map[string]any{"type": "string", "enum": []string{"open", "fixed", "wontfix", "issue_filed"}},
+								"issue_url":      map[string]any{"type": "string"},
+							},
+							"required": []string{"repo", "title"},
+						},
+					},
+					"repo_updates": map[string]any{
+						"type":        "array",
+						"description": "For action='batch_record': up to 20 repository progress updates to apply atomically in one call (auto-stamps reviewed_sha when status='reviewed').",
+						"items": map[string]any{
+							"type": "object",
+							"properties": map[string]any{
+								"repo":          map[string]any{"type": "string"},
+								"workspace_id":  map[string]any{"type": "string"},
+								"status":        map[string]any{"type": "string", "enum": []string{"pending", "in_progress", "reviewed", "skipped", "blocked"}},
+								"reviewed_sha":  map[string]any{"type": "string"},
+								"summary":       map[string]any{"type": "string"},
+								"reviewer_note": map[string]any{"type": "string"},
+								"tags":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+							},
+							"required": []string{"repo"},
+						},
+					},
+					"delete_finding_ids": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "For action='batch_record': up to 50 finding IDs to delete atomically in the same call.",
+					},
+					"offset":    map[string]any{"type": "integer", "description": "Byte offset for action='export' pagination (default 0)."},
+					"max_bytes": map[string]any{"type": "integer", "description": "Maximum bytes per export page (default and max 49152)."},
 				},
 			},
 		},

@@ -24,7 +24,13 @@ const (
 	MaxReviewCampaigns = 64
 	// MaxReviewFindings bounds the number of findings tracked inside one campaign.
 	MaxReviewFindings = 500
-	maxReviewBytes    = 2 << 20 // 2 MiB
+	// MaxBatchRecordFindings bounds the number of findings upserted in a single BatchRecord call.
+	MaxBatchRecordFindings = 50
+	// MaxBatchRecordRepos bounds the number of repo entries updated in a single BatchRecord call.
+	MaxBatchRecordRepos = 20
+	// MaxBatchRecordDeletes bounds the number of findings deleted in a single BatchRecord call.
+	MaxBatchRecordDeletes = 50
+	maxReviewBytes        = 2 << 20 // 2 MiB
 )
 
 var (
@@ -87,6 +93,20 @@ type ReviewRepoUpdate struct {
 	Summary      *string
 	ReviewerNote *string
 	Tags         *[]string
+}
+
+// ReviewRepoBatchUpdate pairs a repository key with its partial update for atomic BatchRecord calls.
+type ReviewRepoBatchUpdate struct {
+	Update ReviewRepoUpdate
+	Repo   string
+}
+
+// ReviewBatchRecordResult summarizes the mutations committed atomically by ReviewStore.BatchRecord.
+type ReviewBatchRecordResult struct {
+	Campaign          ReviewCampaign
+	SavedFindings     []ReviewFinding
+	UpdatedRepos      []string
+	DeletedFindingIDs []string
 }
 
 // ReviewBatchItem describes one pending or drifted repository returned by NextBatch.
@@ -532,33 +552,29 @@ func (s *ReviewStore) loadForMutationLocked(id, p string) (ReviewCampaign, error
 	return c, nil
 }
 
-// UpdateRepo updates (or inserts) a repository progress record inside a review campaign.
-func (s *ReviewStore) UpdateRepo(id, repoKey string, upd ReviewRepoUpdate) (ReviewCampaign, error) {
-	if s == nil {
-		return ReviewCampaign{}, fmt.Errorf("%w: review store is nil", ErrReviewNotFound)
-	}
-	p, err := s.reviewPath(id)
-	if err != nil {
-		return ReviewCampaign{}, err
-	}
+func validateAndNormalizeRepoUpdate(repoKey string, upd ReviewRepoUpdate) (string, error) {
 	repoKey = strings.TrimSpace(repoKey)
 	if repoKey == "" {
-		return ReviewCampaign{}, fmt.Errorf("%w: repo is required", ErrReviewInvalid)
+		return "", fmt.Errorf("%w: repo is required", ErrReviewInvalid)
 	}
 	if upd.Status != nil {
 		st := strings.ToLower(strings.TrimSpace(*upd.Status))
 		if !isValidReviewRepoStatus(st) {
-			return ReviewCampaign{}, fmt.Errorf("%w: invalid repo status %q", ErrReviewInvalid, *upd.Status)
+			return "", fmt.Errorf("%w: invalid repo status %q", ErrReviewInvalid, *upd.Status)
 		}
 	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	c, err := s.loadForMutationLocked(id, p)
-	if err != nil {
-		return ReviewCampaign{}, err
+	if upd.WorkspaceID != nil {
+		wsID := strings.TrimSpace(*upd.WorkspaceID)
+		if wsID != "" {
+			if err := ValidateID(wsID); err != nil {
+				return "", fmt.Errorf("%w: invalid workspace_id %q", ErrReviewInvalid, wsID)
+			}
+		}
 	}
-	now := s.nowFn().UTC()
+	return repoKey, nil
+}
+
+func applyRepoUpdateToCampaign(c *ReviewCampaign, repoKey string, upd ReviewRepoUpdate, now time.Time) (string, error) {
 	idx := -1
 	for i := range c.Repos {
 		if strings.EqualFold(c.Repos[i].Repo, repoKey) {
@@ -568,20 +584,14 @@ func (s *ReviewStore) UpdateRepo(id, repoKey string, upd ReviewRepoUpdate) (Revi
 	}
 	if idx < 0 {
 		if len(c.Repos) >= MaxReposPerFleet {
-			return ReviewCampaign{}, fmt.Errorf("%w: campaign repo limit reached (%d)", ErrReviewInvalid, MaxReposPerFleet)
+			return "", fmt.Errorf("%w: campaign repo limit reached (%d)", ErrReviewInvalid, MaxReposPerFleet)
 		}
 		c.Repos = append(c.Repos, ReviewRepoEntry{Repo: repoKey, Status: "pending"})
 		idx = len(c.Repos) - 1
 	}
 	entry := &c.Repos[idx]
 	if upd.WorkspaceID != nil {
-		wsID := strings.TrimSpace(*upd.WorkspaceID)
-		if wsID != "" {
-			if err := ValidateID(wsID); err != nil {
-				return ReviewCampaign{}, fmt.Errorf("%w: invalid workspace_id %q", ErrReviewInvalid, wsID)
-			}
-		}
-		entry.WorkspaceID = wsID
+		entry.WorkspaceID = strings.TrimSpace(*upd.WorkspaceID)
 	}
 	if upd.Status != nil {
 		entry.Status = strings.ToLower(strings.TrimSpace(*upd.Status))
@@ -602,6 +612,33 @@ func (s *ReviewStore) UpdateRepo(id, repoKey string, upd ReviewRepoUpdate) (Revi
 		entry.Tags = normalizeFleetTags(*upd.Tags)
 	}
 	entry.UpdatedAt = now
+	return entry.Repo, nil
+}
+
+// UpdateRepo updates (or inserts) a repository progress record inside a review campaign.
+func (s *ReviewStore) UpdateRepo(id, repoKey string, upd ReviewRepoUpdate) (ReviewCampaign, error) {
+	if s == nil {
+		return ReviewCampaign{}, fmt.Errorf("%w: review store is nil", ErrReviewNotFound)
+	}
+	p, err := s.reviewPath(id)
+	if err != nil {
+		return ReviewCampaign{}, err
+	}
+	repoKey, err = validateAndNormalizeRepoUpdate(repoKey, upd)
+	if err != nil {
+		return ReviewCampaign{}, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.loadForMutationLocked(id, p)
+	if err != nil {
+		return ReviewCampaign{}, err
+	}
+	now := s.nowFn().UTC()
+	if _, err := applyRepoUpdateToCampaign(&c, repoKey, upd, now); err != nil {
+		return ReviewCampaign{}, err
+	}
 	sort.Slice(c.Repos, func(i, j int) bool {
 		return c.Repos[i].Repo < c.Repos[j].Repo
 	})
@@ -620,44 +657,36 @@ func generateFindingID() string {
 	return "f_" + hex.EncodeToString(b[:])
 }
 
-// UpsertFinding adds or updates a structured finding inside a review campaign.
-func (s *ReviewStore) UpsertFinding(id string, f ReviewFinding) (ReviewFinding, error) {
-	if s == nil {
-		return ReviewFinding{}, fmt.Errorf("%w: review store is nil", ErrReviewNotFound)
-	}
-	p, err := s.reviewPath(id)
-	if err != nil {
-		return ReviewFinding{}, err
-	}
+func validateAndNormalizeFinding(f ReviewFinding, now time.Time) (ReviewFinding, bool, error) {
 	repo := strings.TrimSpace(f.Repo)
 	title := truncatePlain(f.Title, 180)
 	if repo == "" || title == "" {
-		return ReviewFinding{}, fmt.Errorf("%w: repo and title are required", ErrReviewInvalid)
+		return ReviewFinding{}, false, fmt.Errorf("%w: repo and title are required", ErrReviewInvalid)
 	}
 	sev := strings.ToUpper(strings.TrimSpace(f.Severity))
 	if sev == "" {
 		sev = "P2"
 	}
 	if !isValidFindingSeverity(sev) {
-		return ReviewFinding{}, fmt.Errorf("%w: invalid severity %q (expected P0, P1, P2, or P3)", ErrReviewInvalid, f.Severity)
+		return ReviewFinding{}, false, fmt.Errorf("%w: invalid severity %q (expected P0, P1, P2, or P3)", ErrReviewInvalid, f.Severity)
 	}
 	cat := strings.ToLower(strings.TrimSpace(f.Category))
 	if cat == "" {
 		cat = "quality"
 	}
 	if !isValidFindingCategory(cat) {
-		return ReviewFinding{}, fmt.Errorf("%w: invalid category %q", ErrReviewInvalid, f.Category)
+		return ReviewFinding{}, false, fmt.Errorf("%w: invalid category %q", ErrReviewInvalid, f.Category)
 	}
 	status := strings.ToLower(strings.TrimSpace(f.Status))
 	if status == "" {
 		status = "open"
 	}
 	if !isValidFindingStatus(status) {
-		return ReviewFinding{}, fmt.Errorf("%w: invalid finding status %q", ErrReviewInvalid, f.Status)
+		return ReviewFinding{}, false, fmt.Errorf("%w: invalid finding status %q", ErrReviewInvalid, f.Status)
 	}
 	issueURL, err := validateOptionalHTTPURL(f.IssueURL)
 	if err != nil {
-		return ReviewFinding{}, err
+		return ReviewFinding{}, false, err
 	}
 	fid := strings.TrimSpace(f.ID)
 	autoGeneratedID := false
@@ -665,20 +694,19 @@ func (s *ReviewStore) UpsertFinding(id string, f ReviewFinding) (ReviewFinding, 
 		fid = generateFindingID()
 		autoGeneratedID = true
 	} else if !findingIDPattern.MatchString(fid) {
-		return ReviewFinding{}, fmt.Errorf("%w: invalid finding_id %q (expected ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$)", ErrReviewInvalid, fid)
+		return ReviewFinding{}, false, fmt.Errorf("%w: invalid finding_id %q (expected ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$)", ErrReviewInvalid, fid)
 	}
 	wsID := strings.TrimSpace(f.WorkspaceID)
 	if wsID != "" {
 		if err := ValidateID(wsID); err != nil {
-			return ReviewFinding{}, fmt.Errorf("%w: invalid workspace_id %q", ErrReviewInvalid, wsID)
+			return ReviewFinding{}, false, fmt.Errorf("%w: invalid workspace_id %q", ErrReviewInvalid, wsID)
 		}
 	}
 	if f.Line < 0 {
 		f.Line = 0
 	}
 
-	now := s.nowFn().UTC()
-	clean := ReviewFinding{
+	return ReviewFinding{
 		ID:             fid,
 		Repo:           repo,
 		WorkspaceID:    wsID,
@@ -692,14 +720,10 @@ func (s *ReviewStore) UpsertFinding(id string, f ReviewFinding) (ReviewFinding, 
 		Status:         status,
 		IssueURL:       issueURL,
 		UpdatedAt:      now,
-	}
+	}, autoGeneratedID, nil
+}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	c, err := s.loadForMutationLocked(id, p)
-	if err != nil {
-		return ReviewFinding{}, err
-	}
+func applyFindingUpsertToCampaign(c *ReviewCampaign, clean ReviewFinding, autoGeneratedID bool) (ReviewFinding, error) {
 	if autoGeneratedID {
 		for attempt := 0; attempt < 8; attempt++ {
 			collision := false
@@ -715,28 +739,175 @@ func (s *ReviewStore) UpsertFinding(id string, f ReviewFinding) (ReviewFinding, 
 			clean.ID = generateFindingID()
 		}
 	}
-	found := false
 	for i := range c.Findings {
 		if c.Findings[i].ID == clean.ID {
 			if autoGeneratedID {
 				return ReviewFinding{}, fmt.Errorf("%w: failed to allocate unique finding ID", ErrReviewInvalid)
 			}
 			c.Findings[i] = clean
-			found = true
-			break
+			return clean, nil
 		}
 	}
-	if !found {
-		if len(c.Findings) >= MaxReviewFindings {
-			return ReviewFinding{}, fmt.Errorf("%w: finding limit reached (%d)", ErrReviewInvalid, MaxReviewFindings)
-		}
-		c.Findings = append(c.Findings, clean)
+	if len(c.Findings) >= MaxReviewFindings {
+		return ReviewFinding{}, fmt.Errorf("%w: finding limit reached (%d)", ErrReviewInvalid, MaxReviewFindings)
+	}
+	c.Findings = append(c.Findings, clean)
+	return clean, nil
+}
+
+// UpsertFinding adds or updates a structured finding inside a review campaign.
+func (s *ReviewStore) UpsertFinding(id string, f ReviewFinding) (ReviewFinding, error) {
+	if s == nil {
+		return ReviewFinding{}, fmt.Errorf("%w: review store is nil", ErrReviewNotFound)
+	}
+	p, err := s.reviewPath(id)
+	if err != nil {
+		return ReviewFinding{}, err
+	}
+	now := s.nowFn().UTC()
+	clean, autoGeneratedID, err := validateAndNormalizeFinding(f, now)
+	if err != nil {
+		return ReviewFinding{}, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.loadForMutationLocked(id, p)
+	if err != nil {
+		return ReviewFinding{}, err
+	}
+	saved, err := applyFindingUpsertToCampaign(&c, clean, autoGeneratedID)
+	if err != nil {
+		return ReviewFinding{}, err
 	}
 	c.UpdatedAt = now
 	if err := s.saveLocked(p, c); err != nil {
 		return ReviewFinding{}, err
 	}
-	return clean, nil
+	return saved, nil
+}
+
+// BatchRecord atomically applies finding deletions, finding upserts, and repo updates
+// inside a single lock and atomic file write so multi-finding audit turns commit in one call
+// without partial writes on validation errors (RFC-0039).
+func (s *ReviewStore) BatchRecord(id string, findings []ReviewFinding, repoUpdates []ReviewRepoBatchUpdate, deleteFindingIDs []string) (ReviewBatchRecordResult, error) {
+	if s == nil {
+		return ReviewBatchRecordResult{}, fmt.Errorf("%w: review store is nil", ErrReviewNotFound)
+	}
+	p, err := s.reviewPath(id)
+	if err != nil {
+		return ReviewBatchRecordResult{}, err
+	}
+	if len(findings) == 0 && len(repoUpdates) == 0 && len(deleteFindingIDs) == 0 {
+		return ReviewBatchRecordResult{}, fmt.Errorf("%w: batch_record requires at least one item in findings, repo_updates, or delete_finding_ids", ErrReviewInvalid)
+	}
+	if len(findings) > MaxBatchRecordFindings {
+		return ReviewBatchRecordResult{}, fmt.Errorf("%w: findings batch size %d exceeds maximum %d", ErrReviewInvalid, len(findings), MaxBatchRecordFindings)
+	}
+	if len(repoUpdates) > MaxBatchRecordRepos {
+		return ReviewBatchRecordResult{}, fmt.Errorf("%w: repo_updates batch size %d exceeds maximum %d", ErrReviewInvalid, len(repoUpdates), MaxBatchRecordRepos)
+	}
+	if len(deleteFindingIDs) > MaxBatchRecordDeletes {
+		return ReviewBatchRecordResult{}, fmt.Errorf("%w: delete_finding_ids batch size %d exceeds maximum %d", ErrReviewInvalid, len(deleteFindingIDs), MaxBatchRecordDeletes)
+	}
+
+	now := s.nowFn().UTC()
+
+	cleanDeletes := make([]string, 0, len(deleteFindingIDs))
+	seenDel := make(map[string]bool, len(deleteFindingIDs))
+	for i, rawID := range deleteFindingIDs {
+		fid := strings.TrimSpace(rawID)
+		if fid == "" {
+			return ReviewBatchRecordResult{}, fmt.Errorf("%w: delete_finding_ids[%d] must not be empty", ErrReviewInvalid, i)
+		}
+		if !findingIDPattern.MatchString(fid) {
+			return ReviewBatchRecordResult{}, fmt.Errorf("%w: delete_finding_ids[%d] invalid finding_id %q", ErrReviewInvalid, i, fid)
+		}
+		if !seenDel[fid] {
+			seenDel[fid] = true
+			cleanDeletes = append(cleanDeletes, fid)
+		}
+	}
+
+	type preppedFinding struct {
+		clean ReviewFinding
+		auto  bool
+	}
+	preppedFindings := make([]preppedFinding, 0, len(findings))
+	for i, f := range findings {
+		clean, auto, vErr := validateAndNormalizeFinding(f, now)
+		if vErr != nil {
+			return ReviewBatchRecordResult{}, fmt.Errorf("findings[%d]: %w", i, vErr)
+		}
+		preppedFindings = append(preppedFindings, preppedFinding{clean: clean, auto: auto})
+	}
+
+	preppedRepos := make([]ReviewRepoBatchUpdate, 0, len(repoUpdates))
+	for i, ru := range repoUpdates {
+		repoKey, vErr := validateAndNormalizeRepoUpdate(ru.Repo, ru.Update)
+		if vErr != nil {
+			return ReviewBatchRecordResult{}, fmt.Errorf("repo_updates[%d]: %w", i, vErr)
+		}
+		preppedRepos = append(preppedRepos, ReviewRepoBatchUpdate{Repo: repoKey, Update: ru.Update})
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	loaded, err := s.loadForMutationLocked(id, p)
+	if err != nil {
+		return ReviewBatchRecordResult{}, err
+	}
+	working := cloneCampaign(loaded)
+
+	deleted := make([]string, 0, len(cleanDeletes))
+	for _, fid := range cleanDeletes {
+		idx := -1
+		for i := range working.Findings {
+			if working.Findings[i].ID == fid {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			return ReviewBatchRecordResult{}, fmt.Errorf("%w: finding %q", ErrReviewNotFound, fid)
+		}
+		working.Findings = append(working.Findings[:idx], working.Findings[idx+1:]...)
+		deleted = append(deleted, fid)
+	}
+
+	savedFindings := make([]ReviewFinding, 0, len(preppedFindings))
+	for i, pf := range preppedFindings {
+		saved, uErr := applyFindingUpsertToCampaign(&working, pf.clean, pf.auto)
+		if uErr != nil {
+			return ReviewBatchRecordResult{}, fmt.Errorf("findings[%d]: %w", i, uErr)
+		}
+		savedFindings = append(savedFindings, saved)
+	}
+
+	updatedRepos := make([]string, 0, len(preppedRepos))
+	for i, pr := range preppedRepos {
+		repoName, rErr := applyRepoUpdateToCampaign(&working, pr.Repo, pr.Update, now)
+		if rErr != nil {
+			return ReviewBatchRecordResult{}, fmt.Errorf("repo_updates[%d]: %w", i, rErr)
+		}
+		updatedRepos = append(updatedRepos, repoName)
+	}
+	if len(preppedRepos) > 0 {
+		sort.Slice(working.Repos, func(i, j int) bool {
+			return working.Repos[i].Repo < working.Repos[j].Repo
+		})
+	}
+
+	working.UpdatedAt = now
+	if err := s.saveLocked(p, working); err != nil {
+		return ReviewBatchRecordResult{}, err
+	}
+	return ReviewBatchRecordResult{
+		Campaign:          cloneCampaign(working),
+		SavedFindings:     savedFindings,
+		UpdatedRepos:      updatedRepos,
+		DeletedFindingIDs: deleted,
+	}, nil
 }
 
 // DeleteFinding removes a finding by ID from a review campaign.

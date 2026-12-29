@@ -144,7 +144,7 @@ func hasAnyMutationNoteArg(args map[string]any) bool {
 	if len(args) == 0 {
 		return false
 	}
-	for _, k := range []string{"append_finding", "goal", "plan", "checklist", "findings"} {
+	for _, k := range []string{"append_finding", "append_findings", "goal", "plan", "checklist", "findings"} {
 		v, exists := args[k]
 		if !exists || v == nil {
 			continue
