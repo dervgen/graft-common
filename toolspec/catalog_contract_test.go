@@ -171,3 +171,36 @@ func TestRFC0030ActionsAndTop16OutputSchemas(t *testing.T) {
 		t.Fatalf("expected output_schema omitted when unset, got %v", wireOther["output_schema"])
 	}
 }
+
+func TestRFC0041WorktreeBaseResolutionContract(t *testing.T) {
+	full := CatalogWithCapabilityOptions(CapabilityPolicy{
+		AllowMCPFork:    true,
+		AllowMCPGitHub:  true,
+		AllowMCPInitEnv: true,
+		AllowMCPSSH:     true,
+		AllowMCPColab:   true,
+		AllowMCPFleet:   true,
+	})
+	if len(full) != 54 {
+		t.Fatalf("RFC-0041 must keep 54-tool budget intact, got %d", len(full))
+	}
+	for _, name := range []string{"fork_workspace", "create_workdir", "add_worktree"} {
+		spec, ok := FindSpec(full, name)
+		if !ok {
+			t.Fatalf("missing tool %q", name)
+		}
+		if !strings.Contains(spec.Description, "remote-aligned") || !strings.Contains(spec.Description, "fetch=false") {
+			t.Fatalf("tool %q description must document offline remote-aligned default base (RFC-0041), got %q", name, spec.Description)
+		}
+	}
+	addWT, ok := FindSpec(full, "add_worktree")
+	if !ok {
+		t.Fatal("missing add_worktree")
+	}
+	props, _ := addWT.OutputSchema["properties"].(map[string]any)
+	for _, field := range []string{"base_ref", "base_ref_source", "base_ref_note"} {
+		if _, exists := props[field]; !exists {
+			t.Fatalf("add_worktree OutputSchema missing RFC-0041 field %q", field)
+		}
+	}
+}

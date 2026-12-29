@@ -78,7 +78,7 @@ func DefaultCatalog() []ToolSpec {
 		},
 		{
 			Name:         "fork_workspace",
-			Description:  "Fork an isolated conversation-scoped session workspace from a baseline workspace_id or mirror listed by list_workspaces (do not guess repo names).",
+			Description:  "Fork an isolated conversation-scoped session workspace from a baseline workspace_id or mirror listed by list_workspaces (do not guess repo names). Offline by default (fetch=false): when ref is omitted, resolves the local remote-aligned default branch (origin/HEAD -> origin/main -> origin/master) instead of inheriting a temporary local checkout HEAD (pass ref='HEAD' to use the source checkout HEAD explicitly, or fetch=true to sync upstream first).",
 			RequiredMode: workspace.ModeRead,
 			Annotations: ToolAnnotations{
 				Title:           "Fork Workspace",
@@ -92,11 +92,11 @@ func DefaultCatalog() []ToolSpec {
 				"properties": map[string]any{
 					"source_workspace_id": map[string]any{"type": "string", "description": "Optional baseline or source workspace_id to fork from (inherits source mode ceiling and baseline overlay)."},
 					"repo":                map[string]any{"type": "string", "description": "Repository name or owner/repo slug in host mirror when source_workspace_id is omitted (e.g. 'demo' or 'owner/repo')."},
-					"ref":                 map[string]any{"type": "string", "description": "Optional git branch, tag, or commit ref when forking by repo."},
+					"ref":                 map[string]any{"type": "string", "description": "Optional explicit git branch, tag, or commit ref (e.g. 'HEAD' to force source checkout HEAD; omit to use the local remote-aligned default branch without network access)."},
 					"purpose":             map[string]any{"type": "string", "description": "Concise task label derived from the conversation context (e.g. 'fix-oauth-redirect')."},
 					"mode":                map[string]any{"type": "string", "enum": []string{"read", "write", "exec"}, "description": "Requested workspace mode (cannot exceed source workspace or token ceiling)."},
 					"ro_deps":             map[string]any{"type": "array", "description": "Optional read-only companion workspaces ('<workspace_id>' or '<workspace_id>:<mount_name>') mounted under /workspace/<name> in local sandbox exec tools (run_tests, run_check, format_code, build_project, run_recipe, manage_deps, run_custom) alongside /workspace/<repo>.", "items": map[string]any{"type": "string"}},
-					"fetch":               map[string]any{"type": "boolean", "description": "When true, fetch the latest upstream commits from GitHub before creating the session workspace (requires a configured repository URL / GitHub key)."},
+					"fetch":               map[string]any{"type": "boolean", "description": "Default false (zero network). When true, fetch the latest upstream commits from GitHub before creating the session workspace (requires a configured repository URL / GitHub key)."},
 					"force_new":           map[string]any{"type": "boolean", "description": "Force creating a new session workspace even if the active MCP session already bound one."},
 				},
 				"required": []string{"purpose"},
@@ -104,7 +104,7 @@ func DefaultCatalog() []ToolSpec {
 		},
 		{
 			Name:         "create_workdir",
-			Description:  "Create an isolated multi-repo session workdir inside the sandbox with optional read-only sibling mounts and initial writable worktrees.",
+			Description:  "Create an isolated multi-repo session workdir inside the sandbox with optional read-only sibling mounts and initial writable worktrees. Offline by default (fetch=false): worktrees without explicit ref/sha resolve from the local remote-aligned default branch (origin/HEAD -> origin/main -> origin/master) rather than inheriting a temporary local HEAD.",
 			RequiredMode: workspace.ModeWrite,
 			Annotations: ToolAnnotations{
 				Title:           "Create Workdir",
@@ -128,11 +128,11 @@ func DefaultCatalog() []ToolSpec {
 							"properties": map[string]any{
 								"source_workspace_id": map[string]any{"type": "string", "description": "Baseline workspace_id to derive the worktree from."},
 								"repo":                map[string]any{"type": "string", "description": "Repository name or owner/repo slug when source_workspace_id is omitted."},
-								"ref":                 map[string]any{"type": "string", "description": "Optional git branch, tag, or commit ref."},
+								"ref":                 map[string]any{"type": "string", "description": "Optional explicit git branch, tag, or commit ref (pass 'HEAD' to force source checkout HEAD; omit for local remote-aligned default branch)."},
 								"alias":               map[string]any{"type": "string", "description": "Optional mount alias under /workspace/<alias>."},
 								"branch":              map[string]any{"type": "string", "description": "Optional feature branch name for the new worktree."},
 								"storage_backend":     map[string]any{"type": "string", "enum": []string{"auto", "git_worktree", "reflink_shared", "bwrap_overlay", "shared_clone"}, "description": "Optional storage isolation backend (default 'auto')."},
-								"fetch":               map[string]any{"type": "boolean", "description": "When true, fetch upstream commits before creating the worktree."},
+								"fetch":               map[string]any{"type": "boolean", "description": "Default false (zero network). When true, fetch upstream commits before creating the worktree."},
 							},
 						},
 					},
@@ -143,7 +143,7 @@ func DefaultCatalog() []ToolSpec {
 		},
 		{
 			Name:         "add_worktree",
-			Description:  "Add a writable repository worktree inside an existing workdir (automatically upgrading any read-only mount with the same alias).",
+			Description:  "Add a writable repository worktree inside an existing workdir (automatically upgrading any read-only mount with the same alias). Offline by default (fetch=false): when ref/sha is omitted, starts from the local remote-aligned default branch (origin/HEAD -> origin/main -> origin/master) instead of a temporary local checkout HEAD.",
 			RequiredMode: workspace.ModeWrite,
 			Annotations: ToolAnnotations{
 				Title:           "Add Worktree",
@@ -158,11 +158,11 @@ func DefaultCatalog() []ToolSpec {
 					"workdir_id":          map[string]any{"type": "string", "description": "Target workdir identifier (wd_<12hex>)."},
 					"source_workspace_id": map[string]any{"type": "string", "description": "Baseline workspace_id to derive the worktree from."},
 					"repo":                map[string]any{"type": "string", "description": "Repository name or owner/repo slug when source_workspace_id is omitted."},
-					"ref":                 map[string]any{"type": "string", "description": "Optional git branch, tag, or commit ref."},
+					"ref":                 map[string]any{"type": "string", "description": "Optional explicit git branch, tag, or commit ref (pass 'HEAD' to force source checkout HEAD; omit for local remote-aligned default branch)."},
 					"alias":               map[string]any{"type": "string", "description": "Optional mount alias under /workspace/<alias>."},
 					"branch":              map[string]any{"type": "string", "description": "Optional feature branch name for the new worktree."},
 					"storage_backend":     map[string]any{"type": "string", "enum": []string{"auto", "git_worktree", "reflink_shared", "bwrap_overlay", "shared_clone"}, "description": "Optional storage isolation backend (default 'auto')."},
-					"fetch":               map[string]any{"type": "boolean", "description": "When true, fetch upstream commits before creating the worktree."},
+					"fetch":               map[string]any{"type": "boolean", "description": "Default false (zero network). When true, fetch upstream commits before creating the worktree."},
 				},
 				"required": []string{"workdir_id"},
 			},

@@ -182,6 +182,39 @@ func PrimaryWorkspaceMountName(repo string) string {
 	return "main"
 }
 
+// BaseRefSource classifies how a worktree or session workspace base commit SHA
+// was resolved (RFC-0041). Default creation is offline-first and aligns with
+// the local remote-tracking default branch rather than inheriting a temporary
+// local checkout HEAD.
+type BaseRefSource string
+
+// Canonical BaseRefSource values.
+const (
+	BaseRefSourceExplicitSHA   BaseRefSource = "explicit_sha"
+	BaseRefSourceExplicitRef   BaseRefSource = "explicit_ref"
+	BaseRefSourceRemoteHead    BaseRefSource = "remote_head"
+	BaseRefSourceRemoteDefault BaseRefSource = "remote_default"
+	BaseRefSourceRemoteHint    BaseRefSource = "remote_hint"
+	BaseRefSourceLocalDefault  BaseRefSource = "local_default"
+	BaseRefSourceLocalHead     BaseRefSource = "local_head"
+)
+
+// Valid reports whether s is a recognized BaseRefSource value.
+func (s BaseRefSource) Valid() bool {
+	switch s {
+	case BaseRefSourceExplicitSHA,
+		BaseRefSourceExplicitRef,
+		BaseRefSourceRemoteHead,
+		BaseRefSourceRemoteDefault,
+		BaseRefSourceRemoteHint,
+		BaseRefSourceLocalDefault,
+		BaseRefSourceLocalHead:
+		return true
+	default:
+		return false
+	}
+}
+
 // Workspace represents one isolated git worktree exposed to Gemini Web via MCP.
 // Root is intentionally omitted from JSON so MCP clients never observe host paths.
 type Workspace struct {
@@ -191,6 +224,8 @@ type Workspace struct {
 	SyncedAt        time.Time      `json:"synced_at,omitzero"`
 	PRState         string         `json:"pr_state,omitempty"`
 	BaseSHA         string         `json:"base_sha,omitempty"`
+	BaseRef         string         `json:"base_ref,omitempty"`
+	BaseRefSource   BaseRefSource  `json:"base_ref_source,omitempty"`
 	ID              string         `json:"id"`
 	PRURL           string         `json:"pr_url,omitempty"`
 	PRHeadBranch    string         `json:"pr_head_branch,omitempty"`
