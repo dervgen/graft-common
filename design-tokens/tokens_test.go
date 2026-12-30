@@ -127,6 +127,8 @@ func TestDesignTokensSchemaAndWCAGContrast(t *testing.T) {
 			assertContrast(t, p+" accent_ink/accent_subtle", pal["accent_ink"], pal["accent_subtle"], 4.5)
 			assertContrast(t, p+" border_control/surface", pal["border_control"], pal["surface"], 3.0)
 			if okInk, has := pal["ok_ink"]; has {
+				assertContrast(t, p+" ok_ink/bg", okInk, pal["bg"], 4.5)
+				assertContrast(t, p+" ok_ink/surface", okInk, pal["surface"], 4.5)
 				assertContrast(t, p+" ok_ink/ok_bg", okInk, pal["ok_bg"], 4.5)
 				assertContrast(t, p+" warn_ink/warn_bg", pal["warn_ink"], pal["warn_bg"], 4.5)
 				assertContrast(t, p+" danger_ink/danger_bg", pal["danger_ink"], pal["danger_bg"], 4.5)
@@ -150,5 +152,37 @@ func TestProtocolDesignTokensParity(t *testing.T) {
 	normDst := strings.ReplaceAll(string(dst), "\r\n", "\n")
 	if normSrc != normDst {
 		t.Fatalf("protocol/design-tokens.json drifted from design-tokens/tokens.json; run: node design-tokens/gen-tokens.mjs --write")
+	}
+}
+
+func TestGeneratedPluginTokensAccentInkAndOK(t *testing.T) {
+	raw, err := os.ReadFile("tokens.json")
+	if err != nil {
+		t.Fatalf("read tokens.json: %v", err)
+	}
+	var tf tokenFile
+	if err := json.Unmarshal(raw, &tf); err != nil {
+		t.Fatalf("unmarshal tokens.json: %v", err)
+	}
+	g := tf.Brands["graft"]
+	cssBytes, err := os.ReadFile("generated/plugin-tokens.css")
+	if err != nil {
+		t.Fatalf("read generated/plugin-tokens.css: %v", err)
+	}
+	css := string(cssBytes)
+	required := []string{
+		"--accent-ink-light: " + g.Light["accent_ink"] + ";",
+		"--accent-ink-dark: " + g.Dark["accent_ink"] + ";",
+		"--ok-light: " + g.Light["ok_ink"] + ";",
+		"--ok-dark: " + g.Dark["ok_ink"] + ";",
+		"--ok-bg-light: " + g.Light["ok_bg"] + ";",
+		"--ok-bg-dark: " + g.Dark["ok_bg"] + ";",
+		"--ok-border-light: " + g.Light["ok_border"] + ";",
+		"--ok-border-dark: " + g.Dark["ok_border"] + ";",
+	}
+	for _, needle := range required {
+		if !strings.Contains(css, needle) {
+			t.Errorf("generated/plugin-tokens.css missing %q", needle)
+		}
 	}
 }
