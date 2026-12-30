@@ -138,8 +138,16 @@ function genPluginCSS() {
   --accent-dark: ${g.dark.accent};
   --accent-on-light: ${g.light.accent_on};
   --accent-on-dark: ${g.dark.accent_on};
+  --accent-ink-light: ${g.light.accent_ink};
+  --accent-ink-dark: ${g.dark.accent_ink};
   --accent-bg-light: ${g.light.accent_subtle};
   --accent-bg-dark: ${g.dark.accent_subtle};
+  --ok-light: ${g.light.ok_ink};
+  --ok-dark: ${g.dark.ok_ink};
+  --ok-bg-light: ${g.light.ok_bg};
+  --ok-bg-dark: ${g.dark.ok_bg};
+  --ok-border-light: ${g.light.ok_border};
+  --ok-border-dark: ${g.dark.ok_border};
   --turbo-light: ${g.light.info_ink};
   --turbo-dark: ${g.dark.info_ink};
   --turbo-bg-light: ${g.light.info_bg};
