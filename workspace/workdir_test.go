@@ -389,3 +389,43 @@ func TestRFC0041BaseRefSourceAndPersistenceRoundTrip(t *testing.T) {
 		t.Fatalf("expected omitempty on empty base_ref fields, got %s", string(reEncoded))
 	}
 }
+
+func TestNEG052_WorkdirEvictionCandidatesWithGrace(t *testing.T) {
+	reg := NewWorkdirRegistry()
+	now := time.Date(2026, 12, 30, 10, 15, 0, 0, time.UTC)
+
+	mustReg := func(id string, age time.Duration) {
+		t.Helper()
+		ts := now.Add(-age)
+		if err := reg.RegisterWorkdir(Workdir{
+			ID:         id,
+			Mode:       ModeExec,
+			Root:       "/sandbox/workdirs/" + id,
+			CreatedAt:  ts,
+			LastUsedAt: ts,
+			ExpiresAt:  now.Add(24 * time.Hour),
+		}); err != nil {
+			t.Fatalf("RegisterWorkdir(%s): %v", id, err)
+		}
+	}
+
+	mustReg("wd_000000000001", 30*time.Second)
+	mustReg("wd_000000000002", 10*time.Minute)
+	mustReg("wd_000000000003", 30*time.Minute)
+	mustReg("wd_000000000004", 2*time.Hour)
+
+	if got := reg.EvictionCandidates(now); len(got) != 4 {
+		t.Fatalf("WorkdirRegistry.EvictionCandidates len = %d, want 4", len(got))
+	}
+
+	cands := reg.EvictionCandidatesWithGrace(now, 30*time.Minute)
+	wantIDs := []string{"wd_000000000004", "wd_000000000003"}
+	if len(cands) != len(wantIDs) {
+		t.Fatalf("WorkdirRegistry.EvictionCandidatesWithGrace(30m) len = %d, want %d (got=%+v)", len(cands), len(wantIDs), cands)
+	}
+	for i, want := range wantIDs {
+		if cands[i].ID != want {
+			t.Fatalf("WorkdirRegistry.EvictionCandidatesWithGrace(30m)[%d] = %s, want %s", i, cands[i].ID, want)
+		}
+	}
+}

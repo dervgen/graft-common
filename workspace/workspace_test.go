@@ -819,3 +819,95 @@ func TestRegistryListAllGetAnyPinAndExtendTTL(t *testing.T) {
 		t.Fatalf("Get after ExtendTTL failed: %v", err)
 	}
 }
+
+func TestNEG052_EvictionCandidatesWithGrace(t *testing.T) {
+	reg := NewRegistry()
+	now := time.Date(2026, 12, 30, 10, 15, 0, 0, time.UTC)
+	reg.SetClock(func() time.Time { return now })
+
+	mustReg := func(ws Workspace) {
+		t.Helper()
+		if err := reg.Register(ws); err != nil {
+			t.Fatalf("Register(%s): %v", ws.ID, err)
+		}
+	}
+
+	// NEG-052-01: clean session workspace created/touched 30s ago must be protected within 30m grace.
+	mustReg(Workspace{
+		ID:         "ws_active_30s",
+		Repo:       "repo-a",
+		Branch:     "feat/a",
+		Root:       t.TempDir(),
+		Mode:       ModeExec,
+		Kind:       KindSession,
+		CreatedAt:  now.Add(-30 * time.Second),
+		LastUsedAt: now.Add(-30 * time.Second),
+		ExpiresAt:  now.Add(24 * time.Hour),
+	})
+	// NEG-052-02: 10m-old active session workspace stays protected; 2h-old stale session workspace is evicted.
+	mustReg(Workspace{
+		ID:         "ws_active_10m",
+		Repo:       "repo-b",
+		Branch:     "feat/b",
+		Root:       t.TempDir(),
+		Mode:       ModeExec,
+		Kind:       KindSession,
+		CreatedAt:  now.Add(-10 * time.Minute),
+		LastUsedAt: now.Add(-10 * time.Minute),
+		ExpiresAt:  now.Add(24 * time.Hour),
+	})
+	mustReg(Workspace{
+		ID:         "ws_stale_2h",
+		Repo:       "repo-c",
+		Branch:     "feat/c",
+		Root:       t.TempDir(),
+		Mode:       ModeExec,
+		Kind:       KindSession,
+		CreatedAt:  now.Add(-2 * time.Hour),
+		LastUsedAt: now.Add(-2 * time.Hour),
+		ExpiresAt:  now.Add(24 * time.Hour),
+	})
+	// Exact boundary (30m elapsed) is eligible for eviction (not strictly < activeGrace).
+	mustReg(Workspace{
+		ID:         "ws_boundary_30m",
+		Repo:       "repo-d",
+		Branch:     "feat/d",
+		Root:       t.TempDir(),
+		Mode:       ModeExec,
+		Kind:       KindSession,
+		CreatedAt:  now.Add(-30 * time.Minute),
+		LastUsedAt: now.Add(-30 * time.Minute),
+		ExpiresAt:  now.Add(24 * time.Hour),
+	})
+	// Recent baseline is not KindSession, so it remains eligible (ordered after session workspaces).
+	mustReg(Workspace{
+		ID:         "ws_base_recent",
+		Repo:       "repo-e",
+		Branch:     "main",
+		Root:       t.TempDir(),
+		Mode:       ModeRead,
+		Kind:       KindBaseline,
+		CreatedAt:  now.Add(-5 * time.Minute),
+		LastUsedAt: now.Add(-5 * time.Minute),
+		ExpiresAt:  now.Add(24 * time.Hour),
+	})
+
+	// Backward compatibility: EvictionCandidates(now) and activeGrace <= 0 return all 5 candidates.
+	if got := reg.EvictionCandidates(now); len(got) != 5 {
+		t.Fatalf("EvictionCandidates len = %d, want 5", len(got))
+	}
+	if got := reg.EvictionCandidatesWithGrace(now, 0); len(got) != 5 {
+		t.Fatalf("EvictionCandidatesWithGrace(0) len = %d, want 5", len(got))
+	}
+
+	cands := reg.EvictionCandidatesWithGrace(now, 30*time.Minute)
+	wantIDs := []string{"ws_stale_2h", "ws_boundary_30m", "ws_base_recent"}
+	if len(cands) != len(wantIDs) {
+		t.Fatalf("EvictionCandidatesWithGrace(30m) len = %d, want %d (got=%+v)", len(cands), len(wantIDs), cands)
+	}
+	for i, want := range wantIDs {
+		if cands[i].ID != want {
+			t.Fatalf("EvictionCandidatesWithGrace(30m)[%d] = %s, want %s", i, cands[i].ID, want)
+		}
+	}
+}
