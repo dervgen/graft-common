@@ -669,15 +669,25 @@ func (r *WorkdirRegistry) DeleteWorkdir(workdirID string) (Workdir, error) {
 
 // EvictionCandidates returns non-pinned, non-expired workdirs ordered LRU-first by ActivityTime.
 func (r *WorkdirRegistry) EvictionCandidates(now time.Time) []Workdir {
+	return r.EvictionCandidatesWithGrace(now, 0)
+}
+
+// EvictionCandidatesWithGrace behaves like EvictionCandidates, and when activeGrace > 0
+// excludes workdirs whose ActivityTime is newer than activeGrace relative to now.
+func (r *WorkdirRegistry) EvictionCandidatesWithGrace(now time.Time, activeGrace time.Duration) []Workdir {
 	if r == nil {
 		return nil
 	}
 	r.mu.RLock()
 	out := make([]Workdir, 0, len(r.workdirs))
 	for _, wd := range r.workdirs {
-		if !wd.Pinned && !wd.IsExpired(now) {
-			out = append(out, cloneWorkdir(wd))
+		if wd.Pinned || wd.IsExpired(now) {
+			continue
 		}
+		if activeGrace > 0 && now.Sub(wd.ActivityTime()) < activeGrace {
+			continue
+		}
+		out = append(out, cloneWorkdir(wd))
 	}
 	r.mu.RUnlock()
 

@@ -666,6 +666,12 @@ func (r *Registry) referencedByRoDepsLocked(now time.Time) map[string]bool {
 // (session workspaces before baselines, non-immutable before immutable, LRU by ActivityTime).
 // Workspaces referenced as ro_deps by another active workspace are excluded.
 func (r *Registry) EvictionCandidates(now time.Time) []Workspace {
+	return r.EvictionCandidatesWithGrace(now, 0)
+}
+
+// EvictionCandidatesWithGrace behaves like EvictionCandidates, and when activeGrace > 0
+// excludes KindSession workspaces whose ActivityTime is newer than activeGrace relative to now.
+func (r *Registry) EvictionCandidatesWithGrace(now time.Time, activeGrace time.Duration) []Workspace {
 	if r == nil {
 		return nil
 	}
@@ -673,9 +679,13 @@ func (r *Registry) EvictionCandidates(now time.Time) []Workspace {
 	protected := r.referencedByRoDepsLocked(now)
 	out := make([]Workspace, 0, len(r.workspaces))
 	for _, ws := range r.workspaces {
-		if !ws.Pinned && !ws.IsExpired(now) && !protected[ws.ID] {
-			out = append(out, cloneWorkspace(ws))
+		if ws.Pinned || ws.IsExpired(now) || protected[ws.ID] {
+			continue
 		}
+		if ws.Kind.Normalized() == KindSession && activeGrace > 0 && now.Sub(ws.ActivityTime()) < activeGrace {
+			continue
+		}
+		out = append(out, cloneWorkspace(ws))
 	}
 	r.mu.RUnlock()
 
