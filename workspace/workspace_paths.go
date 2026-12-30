@@ -40,6 +40,9 @@ var sensitiveBasePatterns = []string{
 	"*secret*.env",
 	"*secret*.properties",
 	"*secret*.txt",
+	"*secret*.md",
+	"*secret*.mdx",
+	"*secret*.rst",
 	"*secret*.xml",
 	"*secret*.plist",
 	"*secret*.dat",
@@ -555,10 +558,10 @@ func isSensitiveSegment(seg string, isLeaf bool) bool {
 }
 
 // isNonSecretSourceExt reports whether ext is a well-known source code,
-// stylesheet, markup, shader, or documentation file extension that should not
-// trigger a false-positive match on the generic "secret" filename substring
-// (e.g. SecretInput.tsx or configspec/secrets.go). Data, config, archive,
-// script, and key/certificate extensions remain fail-closed.
+// stylesheet, markup, or shader file extension that should not trigger a
+// false-positive match on the generic "secret" filename substring (e.g.
+// SecretInput.tsx or configspec/secrets.go). Documentation/notes (.md/.mdx/.rst),
+// data, config, archive, script, and key/certificate extensions remain fail-closed.
 func isNonSecretSourceExt(ext string) bool {
 	switch ext {
 	case ".go",
@@ -567,7 +570,6 @@ func isNonSecretSourceExt(ext string) bool {
 		".vue", ".svelte", ".astro",
 		".css", ".scss", ".sass", ".less",
 		".html", ".htm", ".svg",
-		".md", ".mdx", ".rst",
 		".py", ".rs", ".java", ".kt", ".kts", ".swift", ".cs", ".rb", ".php", ".dart", ".zig",
 		".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx",
 		".wgsl", ".glsl", ".hlsl", ".metal", ".proto":

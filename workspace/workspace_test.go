@@ -294,6 +294,7 @@ func TestSensitiveGitPathspecsExcludeNestedAndMixedCase(t *testing.T) {
 		"sub/.ENV.local",
 		"certs/Server.KEY",
 		"deploy/Client_Secret.yaml",
+		".agents/rules/client_secret.md",
 		"my_secret_dir/data.txt",
 		"config/prod_Credentials.JSON",
 		"keys/id_ed25519",
@@ -315,7 +316,7 @@ func TestSensitiveGitPathspecsExcludeNestedAndMixedCase(t *testing.T) {
 			t.Fatalf("expected non-sensitive file %q in status output, got:\n%s", want, out)
 		}
 	}
-	for _, secret := range []string{".env", ".ENV", "Server.KEY", "Client_Secret.yaml", "my_secret_dir", "Credentials", "id_ed25519"} {
+	for _, secret := range []string{".env", ".ENV", "Server.KEY", "Client_Secret.yaml", "client_secret.md", "my_secret_dir", "Credentials", "id_ed25519"} {
 		if strings.Contains(out, secret) {
 			t.Fatalf("SensitiveGitPathspecs leaked %q in git status:\n%s", secret, out)
 		}
@@ -331,11 +332,10 @@ func TestIsSensitivePathAllowsSourceFilesContainingSecretAndBlocksSecretDataAndD
 		"configspec/secrets.go",
 		"internal/agent/secret_intake_test.go",
 		"src/hooks/useSecretToggle.ts",
-		"docs/secret-intake.md",
 	}
 	for _, p := range allowed {
 		if IsSensitivePath(p) {
-			t.Errorf("expected IsSensitivePath(%q) = false for source/doc file", p)
+			t.Errorf("expected IsSensitivePath(%q) = false for source file", p)
 		}
 		if _, err := ValidateRelPath(p, false); err != nil {
 			t.Errorf("expected ValidateRelPath(%q) to succeed, got %v", p, err)
@@ -344,6 +344,10 @@ func TestIsSensitivePathAllowsSourceFilesContainingSecretAndBlocksSecretDataAndD
 
 	blocked := []string{
 		"deploy/client_secret.yaml",
+		".agents/rules/client_secret.md",
+		"docs/client_secret.md",
+		"notes/app_secrets.mdx",
+		"secrets.rst",
 		"config/app_secrets.json",
 		"secrets.txt",
 		"secrets.env",
