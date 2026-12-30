@@ -109,7 +109,11 @@ func CollectSensitiveBwrapMaskArgsWithOptions(wsRoot, mountTarget string, _ bool
 			}
 			return nil
 		}
-		if IsSensitivePath(p) {
+		checkPath := p
+		if d.IsDir() {
+			checkPath = p + "/"
+		}
+		if IsSensitivePath(checkPath) {
 			if count >= MaxSandboxSensitiveMasks {
 				return fmt.Errorf("workspace exceeds %d sensitive path masks required for bwrap sandbox", MaxSandboxSensitiveMasks)
 			}

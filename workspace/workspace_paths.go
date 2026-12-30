@@ -27,7 +27,43 @@ var sensitiveBasePatterns = []string{
 	".npmrc",
 	".netrc",
 	"*credentials*.json",
-	"*secret*",
+	"*credentials*.yaml",
+	"*credentials*.yml",
+	"*credentials*.toml",
+	"*secret*.json",
+	"*secret*.yaml",
+	"*secret*.yml",
+	"*secret*.toml",
+	"*secret*.ini",
+	"*secret*.conf",
+	"*secret*.cfg",
+	"*secret*.env",
+	"*secret*.properties",
+	"*secret*.txt",
+	"*secret*.xml",
+	"*secret*.plist",
+	"*secret*.dat",
+	"*secret*.bin",
+	"*secret*.db",
+	"*secret*.sqlite",
+	"*secret*.enc",
+	"*secret*.asc",
+	"*secret*.gpg",
+	"*secret*.age",
+	"*secret*.crt",
+	"*secret*.cer",
+	"*secret*.bak",
+	"*.secret",
+	"*.secrets",
+	".secret",
+	".secrets",
+	".secret.*",
+	"secret",
+	"secrets",
+	"*_secret",
+	"*-secret",
+	"*_secrets",
+	"*-secrets",
 	"master.key",
 	"id_rsa",
 	"id_dsa",
@@ -39,9 +75,6 @@ var sensitiveBasePatterns = []string{
 	"authorized_keys",
 	"known_hosts",
 	"kubeconfig",
-	"*credentials*.yaml",
-	"*credentials*.yml",
-	"*credentials*.toml",
 	"*.kdbx",
 	"*.jks",
 	"*.keystore",
@@ -51,7 +84,7 @@ var sensitiveBasePatterns = []string{
 // SensitiveGitPathspecs returns git pathspec exclude rules covering top-level
 // and nested sensitive files/directories case-insensitively.
 func SensitiveGitPathspecs() []string {
-	specs := make([]string, 0, len(sensitiveBasePatterns)*4)
+	specs := make([]string, 0, len(sensitiveBasePatterns)*4+2)
 	for _, pat := range sensitiveBasePatterns {
 		specs = append(specs,
 			":(exclude,icase,glob)"+pat,
@@ -60,16 +93,24 @@ func SensitiveGitPathspecs() []string {
 			":(exclude,icase,glob)**/"+pat+"/**",
 		)
 	}
+	specs = append(specs,
+		":(exclude,icase,glob)*secret*/**",
+		":(exclude,icase,glob)**/*secret*/**",
+	)
 	return specs
 }
 
 // SensitiveRipgrepGlobs returns ripgrep --iglob exclusion patterns (without leading
 // flag) matching sensitive files and directories case-insensitively at any depth.
 func SensitiveRipgrepGlobs() []string {
-	globs := make([]string, 0, len(sensitiveBasePatterns)*3)
+	globs := make([]string, 0, len(sensitiveBasePatterns)*3+2)
 	for _, pat := range sensitiveBasePatterns {
 		globs = append(globs, "!"+pat, "!"+pat+"/**", "!**/"+pat+"/**")
 	}
+	globs = append(globs,
+		"!*secret*/**",
+		"!**/*secret*/**",
+	)
 	return globs
 }
 
@@ -459,7 +500,16 @@ func IsGitInternal(cleaned string) bool {
 // IsSensitivePath reports whether any path segment matches blocked credential or secret patterns.
 func IsSensitivePath(cleaned string) bool {
 	slash := strings.ReplaceAll(cleaned, `\`, "/")
-	for _, seg := range strings.Split(slash, "/") {
+	hasTrailingSlash := strings.HasSuffix(slash, "/")
+	segs := strings.Split(slash, "/")
+	lastNonEmpty := -1
+	for i := len(segs) - 1; i >= 0; i-- {
+		if segs[i] != "" && segs[i] != "." {
+			lastNonEmpty = i
+			break
+		}
+	}
+	for i, seg := range segs {
 		if seg == "" || seg == "." {
 			continue
 		}
@@ -467,14 +517,15 @@ func IsSensitivePath(cleaned string) bool {
 		if trimmed == "" || trimmed == "." {
 			continue
 		}
-		if isSensitiveSegment(strings.ToLower(trimmed)) {
+		isLeaf := !hasTrailingSlash && i == lastNonEmpty
+		if isSensitiveSegment(strings.ToLower(trimmed), isLeaf) {
 			return true
 		}
 	}
 	return false
 }
 
-func isSensitiveSegment(seg string) bool {
+func isSensitiveSegment(seg string, isLeaf bool) bool {
 	if seg == ".env" || strings.HasPrefix(seg, ".env.") {
 		return true
 	}
@@ -485,8 +536,14 @@ func isSensitiveSegment(seg string) bool {
 		"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519":
 		return true
 	}
-	if strings.Contains(seg, "secret") {
+	switch path.Ext(seg) {
+	case ".pem", ".key", ".p12", ".pfx", ".kdbx", ".jks", ".keystore", ".token":
 		return true
+	}
+	if strings.Contains(seg, "secret") {
+		if !isLeaf || !isNonSecretSourceExt(path.Ext(seg)) {
+			return true
+		}
 	}
 	if strings.Contains(seg, "credentials") {
 		switch path.Ext(seg) {
@@ -494,11 +551,30 @@ func isSensitiveSegment(seg string) bool {
 			return true
 		}
 	}
-	switch path.Ext(seg) {
-	case ".pem", ".key", ".p12", ".pfx", ".kdbx", ".jks", ".keystore", ".token":
-		return true
-	}
 	return false
+}
+
+// isNonSecretSourceExt reports whether ext is a well-known source code,
+// stylesheet, markup, shader, or documentation file extension that should not
+// trigger a false-positive match on the generic "secret" filename substring
+// (e.g. SecretInput.tsx or configspec/secrets.go). Data, config, archive,
+// script, and key/certificate extensions remain fail-closed.
+func isNonSecretSourceExt(ext string) bool {
+	switch ext {
+	case ".go",
+		".ts", ".tsx", ".mts", ".cts",
+		".js", ".jsx", ".mjs", ".cjs",
+		".vue", ".svelte", ".astro",
+		".css", ".scss", ".sass", ".less",
+		".html", ".htm", ".svg",
+		".md", ".mdx", ".rst",
+		".py", ".rs", ".java", ".kt", ".kts", ".swift", ".cs", ".rb", ".php", ".dart", ".zig",
+		".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx",
+		".wgsl", ".glsl", ".hlsl", ".metal", ".proto":
+		return true
+	default:
+		return false
+	}
 }
 
 // DirSizeBytes returns the recursive file byte total inside root, ignoring missing directories.

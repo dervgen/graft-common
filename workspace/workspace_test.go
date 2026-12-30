@@ -287,6 +287,8 @@ func TestSensitiveGitPathspecsExcludeNestedAndMixedCase(t *testing.T) {
 	files := []string{
 		"ok.txt",
 		"sub/ok2.txt",
+		"packages/composables/src/ui/SecretInput.tsx",
+		"configspec/secrets.go",
 		".env",
 		"sub/.env",
 		"sub/.ENV.local",
@@ -308,12 +310,59 @@ func TestSensitiveGitPathspecsExcludeNestedAndMixedCase(t *testing.T) {
 
 	args := append([]string{"status", "--porcelain=v1", "-uall", "--", "."}, SensitiveGitPathspecs()...)
 	out := run(args...)
-	if !strings.Contains(out, "ok.txt") || !strings.Contains(out, "sub/ok2.txt") {
-		t.Fatalf("expected non-sensitive files in status output, got:\n%s", out)
+	for _, want := range []string{"ok.txt", "sub/ok2.txt", "SecretInput.tsx", "configspec/secrets.go"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected non-sensitive file %q in status output, got:\n%s", want, out)
+		}
 	}
-	for _, secret := range []string{".env", ".ENV", "Server.KEY", "Secret", "my_secret_dir", "Credentials", "id_ed25519"} {
+	for _, secret := range []string{".env", ".ENV", "Server.KEY", "Client_Secret.yaml", "my_secret_dir", "Credentials", "id_ed25519"} {
 		if strings.Contains(out, secret) {
 			t.Fatalf("SensitiveGitPathspecs leaked %q in git status:\n%s", secret, out)
+		}
+	}
+}
+
+func TestIsSensitivePathAllowsSourceFilesContainingSecretAndBlocksSecretDataAndDirs(t *testing.T) {
+	t.Parallel()
+
+	allowed := []string{
+		"packages/composables/src/ui/SecretInput.tsx",
+		"packages/composables/src/ui/SecretInput.module.css",
+		"configspec/secrets.go",
+		"internal/agent/secret_intake_test.go",
+		"src/hooks/useSecretToggle.ts",
+		"docs/secret-intake.md",
+	}
+	for _, p := range allowed {
+		if IsSensitivePath(p) {
+			t.Errorf("expected IsSensitivePath(%q) = false for source/doc file", p)
+		}
+		if _, err := ValidateRelPath(p, false); err != nil {
+			t.Errorf("expected ValidateRelPath(%q) to succeed, got %v", p, err)
+		}
+	}
+
+	blocked := []string{
+		"deploy/client_secret.yaml",
+		"config/app_secrets.json",
+		"secrets.txt",
+		"secrets.env",
+		"client_secret",
+		".secrets",
+		"my_secret_dir",
+		"my_secret_dir/data.txt",
+		"my_secret_dir/SecretInput.tsx",
+		"secret.tsx/",
+		"secret.tsx/creds.json",
+		"SecretInput.tsx.bak",
+		".env.secret.ts",
+		"secrets.pem",
+		"secret.key",
+		"secret.sh",
+	}
+	for _, p := range blocked {
+		if !IsSensitivePath(p) {
+			t.Errorf("expected IsSensitivePath(%q) = true", p)
 		}
 	}
 }

@@ -33,6 +33,19 @@ func TestCollectSensitiveBwrapMaskArgsMasksNestedGitUnconditionally(t *testing.T
 		t.Fatalf("write .env: %v", err)
 	}
 
+	// Source file containing "Secret" in its filename must NOT be masked, whereas a
+	// directory named with a source extension (adversarial secret.tsx/) MUST still be masked.
+	srcDir := filepath.Join(wsDir, "packages", "ui")
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		t.Fatalf("mkdir srcDir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "SecretInput.tsx"), []byte("export const SecretInput = () => null;\n"), 0o644); err != nil {
+		t.Fatalf("write SecretInput.tsx: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(wsDir, "secret.tsx"), 0o755); err != nil {
+		t.Fatalf("mkdir secret.tsx dir: %v", err)
+	}
+
 	for _, readOnly := range []bool{false, true} {
 		args, err := CollectSensitiveBwrapMaskArgs(wsDir, "/workspace/repo", readOnly)
 		if err != nil {
@@ -48,6 +61,12 @@ func TestCollectSensitiveBwrapMaskArgsMasksNestedGitUnconditionally(t *testing.T
 		}
 		if !strings.Contains(joined, "--ro-bind /dev/null /workspace/repo/.env") {
 			t.Errorf("readOnly=%v: expected .env masked with /dev/null, got: %s", readOnly, joined)
+		}
+		if strings.Contains(joined, "SecretInput.tsx") {
+			t.Errorf("readOnly=%v: source file SecretInput.tsx must not be masked, got: %s", readOnly, joined)
+		}
+		if !strings.Contains(joined, "--size 4096 --tmpfs /workspace/repo/secret.tsx") {
+			t.Errorf("readOnly=%v: adversarial secret.tsx directory must be masked with tmpfs, got: %s", readOnly, joined)
 		}
 		if strings.Contains(joined, wsDir) {
 			t.Errorf("readOnly=%v: host workspace path leaked into nested .git ro-bind args: %s", readOnly, joined)
