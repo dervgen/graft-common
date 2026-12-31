@@ -115,3 +115,37 @@ func TestCapabilityPolicyHelpers(t *testing.T) {
 		t.Fatalf("unexpected ToMap(): %v", m)
 	}
 }
+
+func TestCatalogExactPreallocation(t *testing.T) {
+	// GC-ARCH-01: GitHubCatalog and CatalogWithCapabilityOptions must preallocate exact capacity
+	// without stale hardcoded counts causing reallocation or wasted backing slots.
+	wantGH := len(GitHubReadCatalog()) + len(GitHubWriteCatalog())
+	gh := GitHubCatalog()
+	if len(gh) != wantGH {
+		t.Fatalf("GitHubCatalog len = %d, want %d", len(gh), wantGH)
+	}
+	if cap(gh) != len(gh) {
+		t.Fatalf("GitHubCatalog cap = %d, want exact preallocation %d", cap(gh), len(gh))
+	}
+
+	tTrue := true
+	tFalse := false
+	policies := []struct {
+		name string
+		pol  CapabilityPolicy
+	}{
+		{"empty", CapabilityPolicy{}},
+		{"github_read_only", CapabilityPolicy{AllowMCPGitHubRead: &tTrue, AllowMCPGitHubWrite: &tFalse}},
+		{"github_all", CapabilityPolicy{AllowMCPGitHub: true}},
+		{"all_enabled", CapabilityPolicy{
+			AllowMCPFork: true, AllowMCPGitHub: true, AllowMCPInitEnv: true,
+			AllowMCPSSH: true, AllowMCPColab: true, AllowMCPFleet: true,
+		}},
+	}
+	for _, tc := range policies {
+		specs := CatalogWithCapabilityOptions(tc.pol)
+		if cap(specs) != len(specs) {
+			t.Fatalf("CatalogWithCapabilityOptions(%s): cap=%d want exact preallocation len=%d", tc.name, cap(specs), len(specs))
+		}
+	}
+}

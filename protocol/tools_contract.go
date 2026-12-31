@@ -19,11 +19,13 @@ var (
 )
 
 // ToolContractFile mirrors protocol/tools.json — the shared cross-repo SSOT for
-// MCP tool names, risk tiers, network classes, and v2 lifecycle migration mappings.
+// MCP tool names, risk tiers, and network classes.
 type ToolContractFile struct {
-	SchemaVersion        string                 `json:"schema_version"`
-	ActiveTools          []ToolContractSpec     `json:"active_tools"`
-	V2LifecycleBlueprint []V2ToolBlueprintEntry `json:"v2_lifecycle_blueprint"`
+	SchemaVersion string             `json:"schema_version"`
+	ActiveTools   []ToolContractSpec `json:"active_tools"`
+	// V2LifecycleBlueprint is retained with omitempty solely for Go API backward
+	// compatibility; embedded protocol/tools.json no longer carries v2_lifecycle_blueprint.
+	V2LifecycleBlueprint []V2ToolBlueprintEntry `json:"v2_lifecycle_blueprint,omitempty"`
 }
 
 // ToolContractSpec describes one currently active MCP tool across connector/agent/plugin.
@@ -44,7 +46,9 @@ type ToolContractSpec struct {
 	ConfirmRequired bool              `json:"confirm_required"`
 }
 
-// V2ToolBlueprintEntry describes a target lifecycle-oriented MCP tool.
+// V2ToolBlueprintEntry describes a legacy v2 lifecycle blueprint entry.
+// Retained for Go API backward compatibility; embedded protocol/tools.json no longer
+// populates ToolContractFile.V2LifecycleBlueprint.
 type V2ToolBlueprintEntry struct {
 	TierBySandbox   map[string]string `json:"tier_by_sandbox,omitempty"`
 	TierOverrides   map[string]string `json:"tier_overrides,omitempty"`
@@ -155,20 +159,22 @@ func ValidateToolContract(f ToolContractFile) error {
 			return fmt.Errorf("tools.json: Tier C tool %q must set confirm_required=true", t.Name)
 		}
 	}
-	seenV2 := make(map[string]bool, len(f.V2LifecycleBlueprint))
-	for _, v := range f.V2LifecycleBlueprint {
-		if v.Name == "" {
-			return fmt.Errorf("tools.json: v2 blueprint entry missing name")
-		}
-		if seenV2[v.Name] {
-			return fmt.Errorf("tools.json: duplicate v2 blueprint entry %q", v.Name)
-		}
-		seenV2[v.Name] = true
-		if !slices.Contains(validModes, v.RequiredMode) || !slices.Contains(validTiers, v.DefaultTier) {
-			return fmt.Errorf("tools.json: v2 tool %q invalid mode/tier (%s/%s)", v.Name, v.RequiredMode, v.DefaultTier)
-		}
-		if v.DefaultTier == "C" && !v.ConfirmRequired {
-			return fmt.Errorf("tools.json: v2 Tier C tool %q must set confirm_required=true", v.Name)
+	if len(f.V2LifecycleBlueprint) > 0 {
+		seenV2 := make(map[string]bool, len(f.V2LifecycleBlueprint))
+		for _, v := range f.V2LifecycleBlueprint {
+			if v.Name == "" {
+				return fmt.Errorf("tools.json: v2 blueprint entry missing name")
+			}
+			if seenV2[v.Name] {
+				return fmt.Errorf("tools.json: duplicate v2 blueprint entry %q", v.Name)
+			}
+			seenV2[v.Name] = true
+			if !slices.Contains(validModes, v.RequiredMode) || !slices.Contains(validTiers, v.DefaultTier) {
+				return fmt.Errorf("tools.json: v2 tool %q invalid mode/tier (%s/%s)", v.Name, v.RequiredMode, v.DefaultTier)
+			}
+			if v.DefaultTier == "C" && !v.ConfirmRequired {
+				return fmt.Errorf("tools.json: v2 Tier C tool %q must set confirm_required=true", v.Name)
+			}
 		}
 	}
 	return nil
