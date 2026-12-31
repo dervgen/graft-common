@@ -353,6 +353,7 @@ func DefaultCatalog() []ToolSpec {
 					"query":            map[string]any{"type": "string", "description": "Literal or regex search query."},
 					"path":             map[string]any{"type": "string", "description": "Optional workspace-relative subdirectory to search (default '.')."},
 					"glob":             map[string]any{"type": "string", "description": "Optional file glob filter."},
+					"exclude_globs":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional file/path globs to exclude (e.g. ['docs/archive/**', '**/pnpm-lock.yaml'])."},
 					"is_regex":         map[string]any{"type": "boolean", "description": "Treat query as regular expression when true."},
 					"case_insensitive": map[string]any{"type": "boolean", "description": "Perform case-insensitive matching when true."},
 					"context_lines":    map[string]any{"type": "integer", "description": "Lines of before/after context to attach per match (0..5)."},
