@@ -83,6 +83,7 @@ func FleetCatalog() []ToolSpec {
 					"limit":            map[string]any{"type": "integer", "description": "Maximum repos per overview/diff_since page (default 20, max 50)."},
 					"query":            map[string]any{"type": "string", "description": "Search literal or regex query for action='search'."},
 					"glob":             map[string]any{"type": "string", "description": "Optional filename/path glob filter for action='search'."},
+					"exclude_globs":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional filename/path globs to exclude for action='search' (e.g. ['docs/archive/**', '**/pnpm-lock.yaml'])."},
 					"is_regex":         map[string]any{"type": "boolean", "description": "Treat query as regex for action='search'."},
 					"case_insensitive": map[string]any{"type": "boolean", "description": "Case-insensitive matching for action='search'."},
 					"context_lines":    map[string]any{"type": "integer", "description": "Before/after lines per match (0..3) for action='search'."},

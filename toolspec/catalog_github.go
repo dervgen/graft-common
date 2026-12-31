@@ -230,7 +230,7 @@ func GitHubWriteCatalog() []ToolSpec {
 					"commit_title":     map[string]any{"type": "string", "description": "Optional merge commit title."},
 					"commit_message":   map[string]any{"type": "string", "description": "Optional merge commit message."},
 					"delete_branch":    map[string]any{"type": "boolean", "description": "Delete non-protected feature head branch after merge when true."},
-					"cleanup_worktree": map[string]any{"type": "boolean", "description": "When true, remove the associated worktree after a successful merge."},
+					"cleanup_worktree": map[string]any{"type": "boolean", "description": "Override post-merge workspace/worktree cleanup: true forces cleanup of the merged PR's workspace/worktree; false suppresses auto_cleanup_merged_pr; omit to follow agent policy (never cleans a carrier workspace from a different repository)."},
 					"workdir_id":       map[string]any{"type": "string", "description": "Optional RFC-0026 workdir identifier (wd_<12hex>) when merging from a multi-repo workdir."},
 					"repo":             map[string]any{"type": "string", "description": "Optional repository mount alias inside workdir_id."},
 					"repo_url":         map[string]any{"type": "string", "description": "Optional GitHub repository URL override."},
