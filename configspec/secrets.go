@@ -6,6 +6,9 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
+
+	"github.com/dervgen/graft-common/redact"
 )
 
 var (
@@ -78,11 +81,8 @@ var (
 		"ghr_",
 		"github_pat_",
 		"glpat-",
-		"gagt1_",
-		"gplg1_",
-		"gkey1_",
-		"grft1.",
-		"gcs_",
+		"ya29.",
+		"AGE-SECRET-KEY-1",
 		"AIza",
 		"AKIA",
 		"ASIA",
@@ -102,6 +102,10 @@ var (
 		"xoxr-",
 		"SG.",
 	}
+
+	secretRedactorOnce sync.Once
+	secretRedactorInst *redact.Redactor
+	graftPatternRules  []redact.PatternRule
 
 	userinfoSchemes = map[string]bool{
 		"http": true, "https": true,
@@ -257,14 +261,40 @@ func containsURLUserinfo(s string) bool {
 	return false
 }
 
+func initSecretRedactor() {
+	secretRedactorOnce.Do(func() {
+		graftPatternRules = redact.GraftPatternRules()
+		secretRedactorInst = redact.NewRedactor()
+	})
+}
+
+func matchesGraftOrRedactorRule(s string) bool {
+	initSecretRedactor()
+	for _, rule := range graftPatternRules {
+		if rule.Pattern != nil && rule.Pattern.MatchString(s) {
+			return true
+		}
+	}
+	if secretRedactorInst == nil {
+		return false
+	}
+	// StripSecretsForPersistence neutralizes URL passwords to "://%5BREDACTED%5D@";
+	// ignore that already-redacted userinfo sentinel while still redacting any real secrets elsewhere.
+	probe := strings.ReplaceAll(s, "://%5BREDACTED%5D@", "://")
+	return secretRedactorInst.RedactString(probe) != probe
+}
+
 // ContainsSecretMaterial reports whether s matches known credential token patterns,
-// PEM headers, JWTs, Bearer/Basic auth headers, or URLs with embedded passwords.
+// PEM headers, JWTs, Bearer/Basic auth headers, Graft redaction rules, or URLs with embedded passwords.
 func ContainsSecretMaterial(s string) bool {
 	trimmed := strings.TrimSpace(s)
 	if trimmed == "" {
 		return false
 	}
 	if strings.Contains(trimmed, "-----BEGIN ") {
+		return true
+	}
+	if matchesGraftOrRedactorRule(trimmed) {
 		return true
 	}
 	for _, p := range secretValuePrefixes {

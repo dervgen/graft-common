@@ -477,3 +477,48 @@ func TestNEG054_04ClassifyConcurrencyFieldsHotReload(t *testing.T) {
 		t.Fatalf("NEG-054-04 noop: want TierRead no-op, got %+v", noop)
 	}
 }
+
+func TestNEG05501_ConfigspecSecretParityWithGraftRedact(t *testing.T) {
+	base := map[string]any{"max_mode": "exec"}
+
+	secretVectors := []struct {
+		name string
+		val  string
+	}{
+		{"graft_client_secret", "gcs_0123456789abcdef"},
+		{"graft_agent_token", "gagt1_abcdef0123456789"},
+		{"graft_plugin_token", "gplg1_abcdef0123456789"},
+		{"graft_api_key", "gkey1_abcdef0123456789"},
+		{"graft_access_token", "grft1.abcdefgh1234.ijklmnop5678"},
+		{"graft_refresh_token", "grftr1_0123456789abcdef0123"},
+		{"oauth_auth_code", "code_0123456789abcdef0123"},
+		{"oauth_redirect_ticket", "rdt_0123456789abcdef0123"},
+		{"oidc_session_cookie", "Cookie: graft_oidc_sess=s3cr3tSessionVal123"},
+		{"oidc_tx_cookie", "graft_oidc_tx=txTokenValue987654"},
+		{"oidc_cookie_urlencoded", "graft_oidc_sess%3Ds3cr3tSessionVal123"},
+		{"google_adc_ya29", "ya29.a0AfH6SMBxTestTokenValue1234567890"},
+		{"age_secret_key", "AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ"},
+	}
+	for _, tc := range secretVectors {
+		if !ContainsSecretMaterial(tc.val) {
+			t.Errorf("NEG-055-01 %s: ContainsSecretMaterial(%q) = false, want true", tc.name, tc.val)
+		}
+		res := ClassifyConfigPatch(base, map[string]any{
+			"labels": []any{tc.val},
+		})
+		if res.Valid || !res.SecretBlocked {
+			t.Errorf("NEG-055-01 %s: ClassifyConfigPatch did not block secret (valid=%v secret_blocked=%v)", tc.name, res.Valid, res.SecretBlocked)
+		}
+	}
+
+	// Ensure benign identifiers containing "code_" / "rdt_" prefixes do not false-positive.
+	for _, safeVal := range []string{
+		"code_review_profile",
+		"rdt_metrics_enabled",
+		"normal-label-value",
+	} {
+		if ContainsSecretMaterial(safeVal) {
+			t.Errorf("NEG-055-01 false positive: ContainsSecretMaterial(%q) = true, want false", safeVal)
+		}
+	}
+}
