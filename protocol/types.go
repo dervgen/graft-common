@@ -4,16 +4,11 @@
 package protocol
 
 import (
-	_ "embed"
-	"encoding/json"
 	"sync"
 	"time"
 
 	"github.com/dervgen/graft-common/mcpscope"
 )
-
-//go:embed tools.json
-var embeddedToolsJSON []byte
 
 var (
 	idempotentToolsOnce sync.Once
@@ -682,14 +677,8 @@ type PluginSnapshot struct {
 func IsIdempotentTool(tool string) bool {
 	idempotentToolsOnce.Do(func() {
 		m := map[string]bool{"list_sessions": true}
-		var doc struct {
-			ActiveTools []struct {
-				Name       string `json:"name"`
-				Idempotent bool   `json:"idempotent"`
-			} `json:"active_tools"`
-		}
-		if err := json.Unmarshal(embeddedToolsJSON, &doc); err == nil {
-			for _, t := range doc.ActiveTools {
+		if contract, err := loadCachedToolContract(); err == nil {
+			for _, t := range contract.ActiveTools {
 				if t.Idempotent && t.Name != "" {
 					m[t.Name] = true
 				}

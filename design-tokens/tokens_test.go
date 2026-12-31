@@ -1,9 +1,14 @@
 package designtokens
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -111,6 +116,11 @@ func TestDesignTokensSchemaAndWCAGContrast(t *testing.T) {
 	}
 	_ = relLum(t, graft.Light["surface_active"])
 	_ = relLum(t, graft.Dark["surface_active"])
+	for _, key := range []string{"border_subtle_alpha", "shadow_elevated"} {
+		if graft.Light[key] == "" || graft.Dark[key] == "" {
+			t.Fatalf("missing graft %s tokens", key)
+		}
+	}
 
 	for name, b := range map[string]brandTokenConfig{"graft": graft, "somlab": somlab} {
 		for mode, pal := range map[string]map[string]string{"light": b.Light, "dark": b.Dark} {
@@ -184,5 +194,187 @@ func TestGeneratedPluginTokensAccentInkAndOK(t *testing.T) {
 		if !strings.Contains(css, needle) {
 			t.Errorf("generated/plugin-tokens.css missing %q", needle)
 		}
+	}
+}
+
+func TestGenTokensNoHardcodedColorLiterals(t *testing.T) {
+	// NEG-055-06 / GC-DEBT-01: gen-tokens.mjs must remain free of hardcoded
+	// rgba()/rgb()/hsl()/oklch() and #hex color literals; all color tokens live in tokens.json.
+	srcBytes, err := os.ReadFile("gen-tokens.mjs")
+	if err != nil {
+		t.Fatalf("read gen-tokens.mjs: %v", err)
+	}
+	src := string(srcBytes)
+
+	colorFuncRe := regexp.MustCompile(`(?i)\b(?:rgba?|hsla?|oklch)\s*\(`)
+	if matches := colorFuncRe.FindAllString(src, -1); len(matches) > 0 {
+		t.Errorf("gen-tokens.mjs contains hardcoded color function literals: %v", matches)
+	}
+
+	hexColorRe := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`)
+	if matches := hexColorRe.FindAllString(src, -1); len(matches) > 0 {
+		t.Errorf("gen-tokens.mjs contains hardcoded hex color literals: %v", matches)
+	}
+
+	raw, err := os.ReadFile("tokens.json")
+	if err != nil {
+		t.Fatalf("read tokens.json: %v", err)
+	}
+	var tf tokenFile
+	if err := json.Unmarshal(raw, &tf); err != nil {
+		t.Fatalf("unmarshal tokens.json: %v", err)
+	}
+	g := tf.Brands["graft"]
+	for _, genPath := range []string{
+		"generated/agenthub/oob_tokens_gen.go",
+		"generated/auth/oauth_tokens_gen.go",
+	} {
+		data, err := os.ReadFile(genPath)
+		if err != nil {
+			t.Fatalf("read %s: %v", genPath, err)
+		}
+		txt := string(data)
+		for _, want := range []string{
+			"--border-subtle:" + g.Dark["border_subtle_alpha"],
+			"--border-subtle:" + g.Light["border_subtle_alpha"],
+			"--shadow:" + g.Dark["shadow_elevated"],
+			"--shadow:" + g.Light["shadow_elevated"],
+		} {
+			if !strings.Contains(txt, want) {
+				t.Errorf("%s missing %q", genPath, want)
+			}
+		}
+	}
+}
+
+func runGenTokensCLI(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	cmdArgs := append([]string{"gen-tokens.mjs"}, args...)
+	cmd := exec.Command("node", cmdArgs...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if err == nil {
+		return 0, stdout.String(), stderr.String()
+	}
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		t.Fatalf("exec node %v failed: %v", cmdArgs, err)
+	}
+	return exitErr.ExitCode(), stdout.String(), stderr.String()
+}
+
+func TestGenTokensCLIFailClosed(t *testing.T) {
+	// NEG-055-06 / GC-DEBT-02: unknown or malformed CLI flags must fail closed with exit code 2,
+	// and --repo-root must check downstream targets rather than silently passing.
+	if code, _, stderr := runGenTokensCLI(t, "--check"); code != 0 {
+		t.Fatalf("gen-tokens --check exit=%d, want 0 (stderr=%q)", code, stderr)
+	}
+
+	failExit2Cases := []struct {
+		name      string
+		wantInErr string
+		args      []string
+	}{
+		{
+			name:      "unknown flag with check",
+			args:      []string{"--check", "--unknown-flag"},
+			wantInErr: "--unknown-flag",
+		},
+		{
+			name:      "unknown standalone flag",
+			args:      []string{"--bogus=1"},
+			wantInErr: "--bogus=1",
+		},
+		{
+			name:      "unexpected positional arg",
+			args:      []string{"--check", "stray-arg"},
+			wantInErr: "stray-arg",
+		},
+		{
+			name:      "conflicting check and write",
+			args:      []string{"--check", "--write"},
+			wantInErr: "cannot specify both",
+		},
+		{
+			name:      "missing flag value at end",
+			args:      []string{"--check", "--server"},
+			wantInErr: "missing value for --server",
+		},
+		{
+			name:      "empty inline flag value",
+			args:      []string{"--check", "--server="},
+			wantInErr: "missing value for --server",
+		},
+		{
+			name:      "flag value looks like next flag",
+			args:      []string{"--server", "--check"},
+			wantInErr: "missing value for --server",
+		},
+		{
+			name:      "duplicate flag",
+			args:      []string{"--check", "--server", ".", "--server", "."},
+			wantInErr: "duplicate flag",
+		},
+		{
+			name:      "nonexistent repo-root",
+			args:      []string{"--check", "--repo-root", filepath.Join(t.TempDir(), "does-not-exist")},
+			wantInErr: "--repo-root",
+		},
+	}
+
+	for _, tc := range failExit2Cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, _, stderr := runGenTokensCLI(t, tc.args...)
+			if code != 2 {
+				t.Fatalf("args %v: exit=%d, want 2 (stderr=%q)", tc.args, code, stderr)
+			}
+			if !strings.Contains(stderr, tc.wantInErr) {
+				t.Errorf("args %v: stderr %q does not contain %q", tc.args, stderr, tc.wantInErr)
+			}
+		})
+	}
+
+	// Empty --repo-root must fail with drift/missing (exit 1), never fake-green exit 0.
+	emptyWorkspace := t.TempDir()
+	code, _, stderr := runGenTokensCLI(t, "--check", "--repo-root", emptyWorkspace)
+	if code != 1 {
+		t.Fatalf("--check --repo-root <empty> exit=%d, want 1 (stderr=%q)", code, stderr)
+	}
+	if !strings.Contains(stderr, "MISSING") {
+		t.Errorf("--check --repo-root <empty>: expected MISSING in stderr, got %q", stderr)
+	}
+
+	// Populated --repo-root with synced downstream artifacts must pass with exit 0.
+	syncedWorkspace := t.TempDir()
+	copies := [][2]string{
+		{"generated/agenthub/oob_tokens_gen.go", "graft-server/internal/agenthub/oob_tokens_gen.go"},
+		{"generated/auth/oauth_tokens_gen.go", "graft-server/internal/auth/oauth_tokens_gen.go"},
+		{"generated/desktop-tokens.css", "graft-client/desktop/src/tokens.generated.css"},
+		{"generated/plugin-tokens.css", "graft-client/extensions/graft-web-plugin/sidepanel/tokens.generated.css"},
+		{"tokens.json", "somlab-site/design-tokens.json"},
+		{"generated/site-graft-tokens.css", "somlab-site/graft/tokens.css"},
+		{"generated/site-somlab-tokens.css", "somlab-site/somlab/tokens.css"},
+	}
+	for _, cp := range copies {
+		data, err := os.ReadFile(cp[0])
+		if err != nil {
+			t.Fatalf("read fixture %s: %v", cp[0], err)
+		}
+		dst := filepath.Join(syncedWorkspace, cp[1])
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", dst, err)
+		}
+		if err := os.WriteFile(dst, data, 0o600); err != nil {
+			t.Fatalf("write fixture %s: %v", dst, err)
+		}
+	}
+	code, stdout, stderr := runGenTokensCLI(t, "--check", "--repo-root", syncedWorkspace)
+	if code != 0 {
+		t.Fatalf("--check --repo-root <synced> exit=%d, want 0 (stderr=%q)", code, stderr)
+	}
+	if !strings.Contains(stdout, "(14 files)") {
+		t.Errorf("--check --repo-root <synced>: expected 14 files checked, got stdout=%q", stdout)
 	}
 }

@@ -4,11 +4,19 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
+	"sync"
 )
 
 //go:embed tools.json
-var toolsContractJSON []byte
+var embeddedToolsJSON []byte
+
+var (
+	toolContractOnce   sync.Once
+	toolContractCached ToolContractFile
+	toolContractErr    error
+)
 
 // ToolContractFile mirrors protocol/tools.json — the shared cross-repo SSOT for
 // MCP tool names, risk tiers, network classes, and v2 lifecycle migration mappings.
@@ -50,13 +58,51 @@ type V2ToolBlueprintEntry struct {
 	OptIn           bool              `json:"opt_in,omitempty"`
 }
 
-// LoadToolContract parses and returns the embedded protocol/tools.json SSOT.
-func LoadToolContract() (ToolContractFile, error) {
-	var f ToolContractFile
-	if err := json.Unmarshal(toolsContractJSON, &f); err != nil {
-		return ToolContractFile{}, fmt.Errorf("protocol: decode tools.json: %w", err)
+func loadCachedToolContract() (ToolContractFile, error) {
+	toolContractOnce.Do(func() {
+		var f ToolContractFile
+		if err := json.Unmarshal(embeddedToolsJSON, &f); err != nil {
+			toolContractErr = fmt.Errorf("protocol: decode tools.json: %w", err)
+			return
+		}
+		toolContractCached = f
+	})
+	if toolContractErr != nil {
+		return ToolContractFile{}, toolContractErr
 	}
-	return f, nil
+	return toolContractCached, nil
+}
+
+func cloneToolContract(src ToolContractFile) ToolContractFile {
+	out := ToolContractFile{
+		SchemaVersion: src.SchemaVersion,
+	}
+	if src.ActiveTools != nil {
+		out.ActiveTools = make([]ToolContractSpec, len(src.ActiveTools))
+		for i, t := range src.ActiveTools {
+			t.TierBySandbox = maps.Clone(t.TierBySandbox)
+			out.ActiveTools[i] = t
+		}
+	}
+	if src.V2LifecycleBlueprint != nil {
+		out.V2LifecycleBlueprint = make([]V2ToolBlueprintEntry, len(src.V2LifecycleBlueprint))
+		for i, v := range src.V2LifecycleBlueprint {
+			v.TierBySandbox = maps.Clone(v.TierBySandbox)
+			v.TierOverrides = maps.Clone(v.TierOverrides)
+			v.Replaces = slices.Clone(v.Replaces)
+			out.V2LifecycleBlueprint[i] = v
+		}
+	}
+	return out
+}
+
+// LoadToolContract returns a defensive deep copy of the cached embedded protocol/tools.json SSOT.
+func LoadToolContract() (ToolContractFile, error) {
+	cached, err := loadCachedToolContract()
+	if err != nil {
+		return ToolContractFile{}, err
+	}
+	return cloneToolContract(cached), nil
 }
 
 // EffectiveRiskTier computes the conservative risk tier ("A", "B", or "C") for a tool
