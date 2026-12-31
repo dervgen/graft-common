@@ -31,7 +31,7 @@ var (
 		"agent_id", "token_file", "console_url", "data_dir", "trusted_policy_pubkeys",
 		"auto_update", "auto_start", "extensions", "trusted_actions", "cloud_templates",
 		"allow_unsandboxed_exec", "agent_name", "labels", "tags", "max_mode",
-		"max_exec_concurrency", "remote_config_max_auto_tier", "allow_remote_view",
+		"max_exec_concurrency", "max_call_concurrency", "remote_config_max_auto_tier", "allow_remote_view",
 		"resources", "logging", "capabilities", "allowed_roots", "allowed_commands",
 		"command_profiles", "custom_commands", "projects", "permissions", "plugins",
 		"global_rules_path",
@@ -199,7 +199,9 @@ func classifyTopKey(key string, before, after, rawPatch any, res *PlanResult) {
 	case "max_mode":
 		classifyMode("max_mode", before, after, res)
 	case "max_exec_concurrency":
-		classifyNumber("max_exec_concurrency", before, after, true, "enforced", res)
+		classifyNumber("max_exec_concurrency", before, after, false, "enforced", res)
+	case "max_call_concurrency":
+		classifyNumber("max_call_concurrency", before, after, false, "enforced", res)
 	case "remote_config_max_auto_tier":
 		if valuesEqual(before, after) {
 			return
