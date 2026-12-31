@@ -45,7 +45,7 @@ func BwrapSupportsTmpfsSize(bwrapPath string) bool {
 }
 
 // BwrapSupportsTmpfsSizeContext is like BwrapSupportsTmpfsSize but bounds the probe
-// using ctx (capped at 3s). Caller cancellation does not pollute the process cache.
+// using ctx (capped at 3s). Caller or internal probe timeout cancellation does not pollute the process cache.
 func BwrapSupportsTmpfsSizeContext(ctx context.Context, bwrapPath string) bool {
 	if ctx == nil {
 		ctx = context.Background()
@@ -58,8 +58,10 @@ func BwrapSupportsTmpfsSizeContext(ctx context.Context, bwrapPath string) bool {
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	out, _ := exec.CommandContext(probeCtx, execPath, "--help").CombinedOutput() //nolint:gosec // G204: probing configured bwrap binary flags
-	if ctx.Err() != nil {
+	cmd := exec.CommandContext(probeCtx, execPath, "--help") //nolint:gosec // G204: probing configured bwrap binary flags
+	ConfigureCommandCancellation(cmd, time.Second)
+	out, _ := cmd.CombinedOutput()
+	if ctx.Err() != nil || probeCtx.Err() != nil {
 		return false
 	}
 	supported := strings.Contains(string(out), "--size")

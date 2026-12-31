@@ -140,3 +140,32 @@ func TestBwrapSupportsTmpfsSizeCachedPerCanonicalPath(t *testing.T) {
 		}
 	}
 }
+
+func TestNEG41303_BwrapProbeTimeoutDoesNotPolluteCache(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell stub test")
+	}
+
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "attempt-1-done")
+	bin := filepath.Join(dir, "fake-bwrap-timeout-then-ok")
+	// First call creates marker and sleeps > 3s (exceeding internal probeCtx timeout);
+	// second call sees marker and immediately outputs --size.
+	script := "#!/bin/sh\n" +
+		"if [ ! -f '" + marker + "' ]; then\n" +
+		"  touch '" + marker + "'\n" +
+		"  sleep 5\n" +
+		"  exit 0\n" +
+		"fi\n" +
+		"echo 'usage: bwrap --size BYTES --tmpfs DEST'\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatalf("write flaky bwrap stub: %v", err)
+	}
+
+	if got := BwrapSupportsTmpfsSize(bin); got {
+		t.Fatal("NEG-413-03: expected first timed-out probe to return false")
+	}
+	if got := BwrapSupportsTmpfsSize(bin); !got {
+		t.Fatal("NEG-413-03: timed-out probe polluted bwrapTmpfsSizeCache; second healthy probe returned false")
+	}
+}
