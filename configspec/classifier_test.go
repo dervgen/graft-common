@@ -416,3 +416,64 @@ func TestClassifyWorkspaceLimitAndGCFields(t *testing.T) {
 		t.Fatalf("expected disabling auto_cleanup_merged_pr to be TierExpand, got %+v", disableAuto)
 	}
 }
+
+func TestNEG054_04ClassifyConcurrencyFieldsHotReload(t *testing.T) {
+	base := map[string]any{
+		"max_exec_concurrency": float64(4),
+		"max_call_concurrency": float64(32),
+	}
+
+	// 1. Tightening both concurrency limits is hot-reloadable TierTighten without approval or restart.
+	tighten := ClassifyConfigPatch(base, map[string]any{
+		"max_exec_concurrency": float64(2),
+		"max_call_concurrency": float64(16),
+	})
+	if !tighten.Valid || tighten.MaxTier != TierTighten || tighten.ApprovalRequired || len(tighten.RestartRequiredFields) != 0 {
+		t.Fatalf("NEG-054-04 tighten: want valid TierTighten without approval/restart, got %+v", tighten)
+	}
+	if len(tighten.Diff) != 2 {
+		t.Fatalf("NEG-054-04 tighten: want 2 diffs, got %+v", tighten.Diff)
+	}
+	for _, d := range tighten.Diff {
+		if d.RestartRequired || d.Enforcement != "enforced" {
+			t.Fatalf("NEG-054-04 tighten diff %s: want RestartRequired=false Enforcement=enforced, got %+v", d.Path, d)
+		}
+	}
+
+	// 2. Raising max_call_concurrency or max_exec_concurrency is hot-reloadable TierExpand requiring approval.
+	expand := ClassifyConfigPatch(base, map[string]any{
+		"max_exec_concurrency": float64(8),
+		"max_call_concurrency": float64(64),
+	})
+	if !expand.Valid || expand.MaxTier != TierExpand || !expand.ApprovalRequired || len(expand.RestartRequiredFields) != 0 {
+		t.Fatalf("NEG-054-04 expand: want valid TierExpand with approval and zero restart_required_fields, got %+v", expand)
+	}
+
+	// 3. Resetting max_call_concurrency to 0 (auto) or setting non-numeric value must fail closed to TierExpand.
+	for _, badPatch := range []map[string]any{
+		{"max_call_concurrency": float64(0)},
+		{"max_call_concurrency": "64"},
+		{"max_call_concurrency": nil},
+		{"MAX_CALL_CONCURRENCY": float64(16)},
+	} {
+		res := ClassifyConfigPatch(base, badPatch)
+		if res.MaxTier < TierExpand || !res.ApprovalRequired {
+			t.Fatalf("NEG-054-04(%#v): expected >= TierExpand with approval required, got %+v", badPatch, res)
+		}
+	}
+
+	// 4. NaN json.Number must be rejected as invalid.
+	nanRes := ClassifyConfigPatch(base, map[string]any{"max_call_concurrency": json.Number("NaN")})
+	if nanRes.Valid {
+		t.Fatalf("NEG-054-04: expected NaN max_call_concurrency rejected, got %+v", nanRes)
+	}
+
+	// 5. Unchanged values remain a neutral TierRead no-op.
+	noop := ClassifyConfigPatch(base, map[string]any{
+		"max_exec_concurrency": float64(4),
+		"max_call_concurrency": float64(32),
+	})
+	if !noop.Valid || noop.MaxTier != TierRead || noop.ApprovalRequired || len(noop.Diff) != 0 {
+		t.Fatalf("NEG-054-04 noop: want TierRead no-op, got %+v", noop)
+	}
+}
