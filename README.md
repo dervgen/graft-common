@@ -21,12 +21,12 @@ Generic stdlib primitives (`atomicfile`, `audit`, `backoff`, `clock`, `deviceaut
 ## Verification
 
 ```bash
-just check   # ssot-check, fmt-check, vet, golangci-lint, test-race
+just check   # ssot-check, tokens-check, fmt-check, vet, golangci-lint, test-race
 ```
 
 ## Versioning & Downstream Consumers
 
-1. Changes merge via PR to `main` and are released with SemVer tags (`vX.Y.Z`, current release: `v0.17.3`).
+1. Changes merge via PR to `main` and are released with SemVer tags (`vX.Y.Z`; see GitHub Releases).
 2. Downstream repositories pin a tagged release via `go get github.com/dervgen/graft-common@vX.Y.Z`.
 3. `graft-common/protocol/tools.json` and `graft-common/protocol/design-tokens.json` are embedded SSOT artifacts consumed directly from the Go module; changes to `toolspec` must stay in sync with `graft-common/protocol/tools.json` and extension tool lists in `graft-client`.
 
