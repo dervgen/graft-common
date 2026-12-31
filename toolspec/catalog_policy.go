@@ -104,35 +104,56 @@ func ResolveGitHubCapabilities(allowAll bool, readOverride, writeOverride *bool)
 // InitEnv, SSH, Colab, and Fleet capability flags.
 func CatalogWithCapabilityOptions(opts CapabilityPolicy) []ToolSpec {
 	base := DefaultCatalog()
-	out := make([]ToolSpec, 0, len(base)+18)
-	out = append(out, base...)
 	ghRead, ghWrite := opts.ResolveGitHub()
+	var groups [6][]ToolSpec
+	n := 0
+	total := len(base)
 	if ghRead {
-		out = append(out, GitHubReadCatalog()...)
+		groups[n] = GitHubReadCatalog()
+		total += len(groups[n])
+		n++
 	}
 	if ghWrite {
-		out = append(out, GitHubWriteCatalog()...)
+		groups[n] = GitHubWriteCatalog()
+		total += len(groups[n])
+		n++
 	}
 	if opts.AllowMCPInitEnv {
-		out = append(out, InitEnvCatalog()...)
+		groups[n] = InitEnvCatalog()
+		total += len(groups[n])
+		n++
 	}
 	if opts.AllowMCPSSH {
-		out = append(out, SSHRemoteCatalog()...)
+		groups[n] = SSHRemoteCatalog()
+		total += len(groups[n])
+		n++
 	}
 	if opts.AllowMCPColab {
-		out = append(out, ColabCatalog()...)
+		groups[n] = ColabCatalog()
+		total += len(groups[n])
+		n++
 	}
 	if opts.AllowMCPFleet {
-		out = append(out, FleetCatalog()...)
+		groups[n] = FleetCatalog()
+		total += len(groups[n])
+		n++
+	}
+	out := make([]ToolSpec, 0, total)
+	out = append(out, base...)
+	for _, g := range groups[:n] {
+		out = append(out, g...)
 	}
 	return out
 }
 
-// GitHubCatalog returns all 8 opt-in MCP tools bridging host-managed GitHub keyring, issues & PR operations.
+// GitHubCatalog returns all 14 opt-in MCP tools (6 read + 8 write) bridging
+// host-managed GitHub keyring, issues, PR, Actions, and release operations.
 func GitHubCatalog() []ToolSpec {
-	out := make([]ToolSpec, 0, 8)
-	out = append(out, GitHubReadCatalog()...)
-	out = append(out, GitHubWriteCatalog()...)
+	read := GitHubReadCatalog()
+	write := GitHubWriteCatalog()
+	out := make([]ToolSpec, 0, len(read)+len(write))
+	out = append(out, read...)
+	out = append(out, write...)
 	return out
 }
 

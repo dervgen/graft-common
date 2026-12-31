@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,20 +104,8 @@ func TestToolsContractValidAndInvariants(t *testing.T) {
 		t.Errorf("colab_apply risk tier = %q, want C", got)
 	}
 
-	// Ensure irreversible v2 tools remain separate Tier C entries with confirm_required=true.
-	mustBeC := map[string]bool{"pr_merge": false, "release_publish": false}
-	for _, v := range c.V2LifecycleBlueprint {
-		if _, ok := mustBeC[v.Name]; ok {
-			if v.DefaultTier != "C" || !v.ConfirmRequired {
-				t.Errorf("v2 tool %q must be Tier C with confirm_required=true, got tier=%s confirm=%v", v.Name, v.DefaultTier, v.ConfirmRequired)
-			}
-			mustBeC[v.Name] = true
-		}
-	}
-	for name, seen := range mustBeC {
-		if !seen {
-			t.Errorf("v2 blueprint missing irreversible tool %q", name)
-		}
+	if len(c.V2LifecycleBlueprint) != 0 {
+		t.Errorf("embedded protocol/tools.json must not populate V2LifecycleBlueprint, got %d entries", len(c.V2LifecycleBlueprint))
 	}
 }
 
@@ -146,6 +135,37 @@ func TestToolsJSONSingleEmbedDirective(t *testing.T) {
 	}
 }
 
+func TestToolsJSONOmitsDeadV2LifecycleBlueprint(t *testing.T) {
+	// GC-ARCH-01: embedded protocol/tools.json must not carry the unused v2_lifecycle_blueprint payload.
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(embeddedToolsJSON, &raw); err != nil {
+		t.Fatalf("unmarshal embedded tools.json: %v", err)
+	}
+	if _, exists := raw["v2_lifecycle_blueprint"]; exists {
+		t.Fatalf("protocol/tools.json must not contain dead v2_lifecycle_blueprint key")
+	}
+
+	c, err := LoadToolContract()
+	if err != nil {
+		t.Fatalf("LoadToolContract: %v", err)
+	}
+	if len(c.V2LifecycleBlueprint) != 0 {
+		t.Fatalf("expected empty V2LifecycleBlueprint, got %d entries", len(c.V2LifecycleBlueprint))
+	}
+
+	encoded, err := json.Marshal(c)
+	if err != nil {
+		t.Fatalf("marshal ToolContractFile: %v", err)
+	}
+	var roundTrip map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &roundTrip); err != nil {
+		t.Fatalf("unmarshal round-trip ToolContractFile: %v", err)
+	}
+	if _, exists := roundTrip["v2_lifecycle_blueprint"]; exists {
+		t.Fatalf("marshaled ToolContractFile must omit empty v2_lifecycle_blueprint key")
+	}
+}
+
 func TestLoadToolContractDefensiveCopyAndRace(t *testing.T) {
 	// GC-QUAL-02: LoadToolContract must cache parsed tools.json via sync.Once and return
 	// an isolated deep copy so caller mutations never corrupt cached state or race.
@@ -153,52 +173,22 @@ func TestLoadToolContractDefensiveCopyAndRace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadToolContract: %v", err)
 	}
-	if len(orig.ActiveTools) == 0 || len(orig.V2LifecycleBlueprint) == 0 {
-		t.Fatalf("expected non-empty active_tools and v2_lifecycle_blueprint")
+	if len(orig.ActiveTools) == 0 {
+		t.Fatalf("expected non-empty active_tools")
+	}
+	if len(orig.V2LifecycleBlueprint) != 0 {
+		t.Fatalf("expected empty v2_lifecycle_blueprint, got %d entries", len(orig.V2LifecycleBlueprint))
 	}
 	origFirstActive := orig.ActiveTools[0].Name
+	origFirstTierLen := len(orig.ActiveTools[0].TierBySandbox)
 	origActiveLen := len(orig.ActiveTools)
-	origV2Len := len(orig.V2LifecycleBlueprint)
 
-	v2SandboxIdx, v2OverrideIdx, v2ReplacesIdx := -1, -1, -1
-	var origSandboxKey, origSandboxVal string
-	var origOverrideKey, origOverrideVal string
-	var origReplaceFirst string
-	for i, v := range orig.V2LifecycleBlueprint {
-		if v2SandboxIdx < 0 && len(v.TierBySandbox) > 0 {
-			v2SandboxIdx = i
-			for k, val := range v.TierBySandbox {
-				origSandboxKey, origSandboxVal = k, val
-				break
-			}
-		}
-		if v2OverrideIdx < 0 && len(v.TierOverrides) > 0 {
-			v2OverrideIdx = i
-			for k, val := range v.TierOverrides {
-				origOverrideKey, origOverrideVal = k, val
-				break
-			}
-		}
-		if v2ReplacesIdx < 0 && len(v.Replaces) > 0 {
-			v2ReplacesIdx = i
-			origReplaceFirst = v.Replaces[0]
-		}
-	}
-	if v2SandboxIdx < 0 || v2OverrideIdx < 0 || v2ReplacesIdx < 0 {
-		t.Fatalf("expected populated v2 blueprint map/slice fixtures (sandbox=%d override=%d replaces=%d)", v2SandboxIdx, v2OverrideIdx, v2ReplacesIdx)
-	}
-
-	// Mutate every top-level and nested slice/map on the returned copy.
+	// Mutate top-level and nested slice/map fields on the returned copy.
 	orig.SchemaVersion = "mutated"
 	orig.ActiveTools[0].Name = "mutated_tool"
 	orig.ActiveTools[0].TierBySandbox = map[string]string{"linux_bwrap": "Z"}
 	orig.ActiveTools = orig.ActiveTools[:1]
-	orig.V2LifecycleBlueprint[v2SandboxIdx].TierBySandbox[origSandboxKey] = "Z"
-	orig.V2LifecycleBlueprint[v2SandboxIdx].TierBySandbox["injected"] = "Z"
-	orig.V2LifecycleBlueprint[v2OverrideIdx].TierOverrides[origOverrideKey] = "Z"
-	orig.V2LifecycleBlueprint[v2OverrideIdx].TierOverrides["injected"] = "Z"
-	orig.V2LifecycleBlueprint[v2ReplacesIdx].Replaces[0] = "mutated_replace"
-	orig.V2LifecycleBlueprint = orig.V2LifecycleBlueprint[:1]
+	orig.V2LifecycleBlueprint = []V2ToolBlueprintEntry{{Name: "injected"}}
 
 	// Reload and confirm cached contract is completely untouched.
 	fresh, err := LoadToolContract()
@@ -211,36 +201,56 @@ func TestLoadToolContractDefensiveCopyAndRace(t *testing.T) {
 	if len(fresh.ActiveTools) != origActiveLen || fresh.ActiveTools[0].Name != origFirstActive {
 		t.Fatalf("cached ActiveTools mutated: len=%d first=%q", len(fresh.ActiveTools), fresh.ActiveTools[0].Name)
 	}
-	if len(fresh.V2LifecycleBlueprint) != origV2Len {
-		t.Fatalf("cached V2LifecycleBlueprint len mutated: got %d want %d", len(fresh.V2LifecycleBlueprint), origV2Len)
+	if len(fresh.ActiveTools[0].TierBySandbox) != origFirstTierLen {
+		t.Fatalf("cached ActiveTools[0].TierBySandbox mutated: len=%d want %d", len(fresh.ActiveTools[0].TierBySandbox), origFirstTierLen)
 	}
-	if got := fresh.V2LifecycleBlueprint[v2SandboxIdx].TierBySandbox[origSandboxKey]; got != origSandboxVal {
-		t.Fatalf("cached TierBySandbox mutated: got %q want %q", got, origSandboxVal)
-	}
-	if _, injected := fresh.V2LifecycleBlueprint[v2SandboxIdx].TierBySandbox["injected"]; injected {
-		t.Fatalf("cached TierBySandbox leaked injected key")
-	}
-	if got := fresh.V2LifecycleBlueprint[v2OverrideIdx].TierOverrides[origOverrideKey]; got != origOverrideVal {
-		t.Fatalf("cached TierOverrides mutated: got %q want %q", got, origOverrideVal)
-	}
-	if _, injected := fresh.V2LifecycleBlueprint[v2OverrideIdx].TierOverrides["injected"]; injected {
-		t.Fatalf("cached TierOverrides leaked injected key")
-	}
-	if got := fresh.V2LifecycleBlueprint[v2ReplacesIdx].Replaces[0]; got != origReplaceFirst {
-		t.Fatalf("cached Replaces mutated: got %q want %q", got, origReplaceFirst)
+	if len(fresh.V2LifecycleBlueprint) != 0 {
+		t.Fatalf("cached V2LifecycleBlueprint mutated: len=%d want 0", len(fresh.V2LifecycleBlueprint))
 	}
 
-	// Verify cloneToolContract also isolates ActiveTools[i].TierBySandbox when populated.
+	// Verify cloneToolContract isolates nested maps and slices when populated on synthetic contracts.
 	synthetic := ToolContractFile{
 		SchemaVersion: "1",
 		ActiveTools: []ToolContractSpec{
 			{Name: "t1", TierBySandbox: map[string]string{"linux_bwrap": "A"}},
 		},
+		V2LifecycleBlueprint: []V2ToolBlueprintEntry{
+			{
+				Name:          "legacy_v2",
+				TierBySandbox: map[string]string{"linux_bwrap": "A"},
+				TierOverrides: map[string]string{"target=ssh": "B"},
+				Replaces:      []string{"old_tool"},
+			},
+		},
 	}
 	cloned := cloneToolContract(synthetic)
 	cloned.ActiveTools[0].TierBySandbox["linux_bwrap"] = "C"
+	cloned.ActiveTools[0].TierBySandbox["injected"] = "C"
+	cloned.V2LifecycleBlueprint[0].TierBySandbox["linux_bwrap"] = "Z"
+	cloned.V2LifecycleBlueprint[0].TierBySandbox["injected"] = "Z"
+	cloned.V2LifecycleBlueprint[0].TierOverrides["target=ssh"] = "Z"
+	cloned.V2LifecycleBlueprint[0].TierOverrides["injected"] = "Z"
+	cloned.V2LifecycleBlueprint[0].Replaces[0] = "mutated_replace"
 	if synthetic.ActiveTools[0].TierBySandbox["linux_bwrap"] != "A" {
 		t.Fatalf("cloneToolContract did not isolate ActiveTools.TierBySandbox")
+	}
+	if _, injected := synthetic.ActiveTools[0].TierBySandbox["injected"]; injected {
+		t.Fatalf("cloneToolContract leaked injected key into ActiveTools.TierBySandbox")
+	}
+	if synthetic.V2LifecycleBlueprint[0].TierBySandbox["linux_bwrap"] != "A" {
+		t.Fatalf("cloneToolContract did not isolate V2LifecycleBlueprint.TierBySandbox")
+	}
+	if _, injected := synthetic.V2LifecycleBlueprint[0].TierBySandbox["injected"]; injected {
+		t.Fatalf("cloneToolContract leaked injected key into V2LifecycleBlueprint.TierBySandbox")
+	}
+	if synthetic.V2LifecycleBlueprint[0].TierOverrides["target=ssh"] != "B" {
+		t.Fatalf("cloneToolContract did not isolate V2LifecycleBlueprint.TierOverrides")
+	}
+	if _, injected := synthetic.V2LifecycleBlueprint[0].TierOverrides["injected"]; injected {
+		t.Fatalf("cloneToolContract leaked injected key into V2LifecycleBlueprint.TierOverrides")
+	}
+	if synthetic.V2LifecycleBlueprint[0].Replaces[0] != "old_tool" {
+		t.Fatalf("cloneToolContract did not isolate V2LifecycleBlueprint.Replaces")
 	}
 
 	// Concurrent -race stress test: readers + aggressive mutators on returned copies.
@@ -261,10 +271,14 @@ func TestLoadToolContractDefensiveCopyAndRace(t *testing.T) {
 					t.Errorf("concurrent ActiveTools len=%d want %d", len(c.ActiveTools), origActiveLen)
 					return
 				}
+				if len(c.V2LifecycleBlueprint) != 0 {
+					t.Errorf("concurrent V2LifecycleBlueprint len=%d want 0", len(c.V2LifecycleBlueprint))
+					return
+				}
+				c.SchemaVersion = "race_mutated"
 				c.ActiveTools[0].Name = "race_mutated"
-				c.V2LifecycleBlueprint[v2SandboxIdx].TierBySandbox[origSandboxKey] = "Z"
-				c.V2LifecycleBlueprint[v2OverrideIdx].TierOverrides[origOverrideKey] = "Z"
-				c.V2LifecycleBlueprint[v2ReplacesIdx].Replaces[0] = "race_mutated"
+				c.ActiveTools[0].TierBySandbox = map[string]string{"linux_bwrap": "Z"}
+				c.ActiveTools = c.ActiveTools[:1]
 				if !IsIdempotentTool("list_actions") || IsIdempotentTool("run_action") {
 					t.Errorf("concurrent IsIdempotentTool mismatch")
 					return
