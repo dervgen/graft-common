@@ -10,23 +10,61 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
 // MaxSandboxSensitiveMasks bounds the number of bwrap overlay mount masks per workspace.
 const MaxSandboxSensitiveMasks = 256
 
+var bwrapTmpfsSizeCache sync.Map // map[string]bool keyed by canonical bwrap binary path
+
+func canonicalBwrapPath(bwrapPath string) (execPath, cacheKey string) {
+	execPath = strings.TrimSpace(bwrapPath)
+	if execPath == "" {
+		execPath = "bwrap"
+	}
+	resolved := execPath
+	if lookedUp, err := exec.LookPath(execPath); err == nil && lookedUp != "" {
+		resolved = lookedUp
+	}
+	if abs, err := filepath.Abs(resolved); err == nil && abs != "" {
+		resolved = abs
+	}
+	if eval, err := filepath.EvalSymlinks(resolved); err == nil && eval != "" {
+		resolved = eval
+	}
+	return execPath, filepath.Clean(resolved)
+}
+
 // BwrapSupportsTmpfsSize reports whether the bubblewrap binary at bwrapPath supports
 // the --size flag (introduced in bubblewrap 0.7.0; Ubuntu 22.04 LTS ships 0.6.1).
+// Results are cached per canonical binary path to avoid repeated fork/exec overhead.
 func BwrapSupportsTmpfsSize(bwrapPath string) bool {
-	key := strings.TrimSpace(bwrapPath)
-	if key == "" {
-		key = "bwrap"
+	return BwrapSupportsTmpfsSizeContext(context.Background(), bwrapPath)
+}
+
+// BwrapSupportsTmpfsSizeContext is like BwrapSupportsTmpfsSize but bounds the probe
+// using ctx (capped at 3s). Caller cancellation does not pollute the process cache.
+func BwrapSupportsTmpfsSizeContext(ctx context.Context, bwrapPath string) bool {
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	execPath, cacheKey := canonicalBwrapPath(bwrapPath)
+	if cached, ok := bwrapTmpfsSizeCache.Load(cacheKey); ok {
+		if supported, isBool := cached.(bool); isBool {
+			return supported
+		}
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	out, _ := exec.CommandContext(ctx, key, "--help").CombinedOutput() //nolint:gosec // G204: probing configured bwrap binary flags
-	return strings.Contains(string(out), "--size")
+	out, _ := exec.CommandContext(probeCtx, execPath, "--help").CombinedOutput() //nolint:gosec // G204: probing configured bwrap binary flags
+	if ctx.Err() != nil {
+		return false
+	}
+	supported := strings.Contains(string(out), "--size")
+	bwrapTmpfsSizeCache.Store(cacheKey, supported)
+	return supported
 }
 
 // BwrapMaskOptions configures optional safe projection behavior for bwrap sensitive masks.

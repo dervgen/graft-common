@@ -3,7 +3,9 @@ package workspace
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -70,6 +72,71 @@ func TestCollectSensitiveBwrapMaskArgsMasksNestedGitUnconditionally(t *testing.T
 		}
 		if strings.Contains(joined, wsDir) {
 			t.Errorf("readOnly=%v: host workspace path leaked into nested .git ro-bind args: %s", readOnly, joined)
+		}
+	}
+}
+
+func TestBwrapSupportsTmpfsSizeCachedPerCanonicalPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell stub test")
+	}
+
+	dir := t.TempDir()
+	countWith := filepath.Join(dir, "count-with")
+	binWith := filepath.Join(dir, "fake-bwrap-with-size")
+	scriptWith := "#!/bin/sh\necho x >> '" + countWith + "'\necho 'usage: bwrap --size BYTES --tmpfs DEST'\n"
+	if err := os.WriteFile(binWith, []byte(scriptWith), 0o700); err != nil {
+		t.Fatalf("write fake bwrap with size: %v", err)
+	}
+	symWith := filepath.Join(dir, "fake-bwrap-with-size-link")
+	if err := os.Symlink(binWith, symWith); err != nil {
+		t.Fatalf("symlink fake bwrap: %v", err)
+	}
+
+	countWithout := filepath.Join(dir, "count-without")
+	binWithout := filepath.Join(dir, "fake-bwrap-no-size")
+	scriptWithout := "#!/bin/sh\necho x >> '" + countWithout + "'\necho 'usage: bwrap --tmpfs DEST'\n"
+	if err := os.WriteFile(binWithout, []byte(scriptWithout), 0o700); err != nil {
+		t.Fatalf("write fake bwrap without size: %v", err)
+	}
+
+	// Prime cache and verify symlink + repeated concurrent calls reuse the cached result.
+	if !BwrapSupportsTmpfsSize(binWith) {
+		t.Fatal("expected binWith to report --size support")
+	}
+	if !BwrapSupportsTmpfsSize(symWith) {
+		t.Fatal("expected symlink to binWith to reuse cached --size support")
+	}
+	if BwrapSupportsTmpfsSize(binWithout) {
+		t.Fatal("expected binWithout to report no --size support")
+	}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if !BwrapSupportsTmpfsSize(binWith) || !BwrapSupportsTmpfsSize(symWith) {
+				t.Errorf("concurrent cached probe for binWith returned false")
+			}
+			if BwrapSupportsTmpfsSize(binWithout) {
+				t.Errorf("concurrent cached probe for binWithout returned true")
+			}
+		}()
+	}
+	wg.Wait()
+
+	for name, counterPath := range map[string]string{
+		"binWith":    countWith,
+		"binWithout": countWithout,
+	} {
+		raw, err := os.ReadFile(counterPath)
+		if err != nil {
+			t.Fatalf("read %s invocation counter: %v", name, err)
+		}
+		lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+		if len(lines) != 1 {
+			t.Fatalf("GL-QUAL-01 violation: expected %s probed exactly once via sync.Map cache, got %d invocations", name, len(lines))
 		}
 	}
 }
