@@ -230,7 +230,7 @@ func InitEnvCatalog() []ToolSpec {
 							"enum": []string{"auto", "all", "bazel", "go", "npm", "python", "llvm"},
 						},
 					},
-					"bazel_version":              map[string]any{"type": "string", "description": "Optional Bazel version override (defaults to workspace .bazelversion or 9.3.1)."},
+					"bazel_version":              map[string]any{"type": "string", "description": "Optional Bazel version override (defaults to workspace .bazelversion or 9.4.0)."},
 					"configure_bazelrc":          map[string]any{"type": "boolean", "description": "Write git-excluded .bazelrc.user pointing to shared disk_cache, repository_cache, distdir, and BCR (default true when Bazel profile active)."},
 					"prewarm":                    map[string]any{"type": "boolean", "description": "Run allowlisted host-side dependency prewarm (go mod download, bazel fetch, pnpm fetch --ignore-scripts, uv sync --frozen --no-install-project)."},
 					"install_missing_toolchains": map[string]any{"type": "boolean", "description": "Install missing managed toolchains into DataDir/toolchains without root when true."},
