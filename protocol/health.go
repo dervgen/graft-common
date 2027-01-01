@@ -25,6 +25,7 @@ const (
 	HealthGitLabDegraded       = "gitlab-degraded"
 	HealthPluginDegraded       = "plugin-degraded"
 	HealthAuditDBDegraded      = "audit-db-degraded"
+	HealthAuditDBLarge         = "audit-db-large"
 	HealthDiskLow              = "disk-low"
 	HealthOfflineEventsPending = "offline-events-pending"
 	HealthAutoUpdateFailed     = "auto-update-failed"
