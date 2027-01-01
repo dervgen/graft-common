@@ -83,7 +83,7 @@ func TestClassifyHTTPFailure(t *testing.T) {
 func TestClassifyHTTPFailure_Client4xxNotDependencyOutage_NEG05802(t *testing.T) {
 	now := time.Date(2027, 1, 1, 8, 45, 31, 0, time.UTC)
 
-	for _, status := range []int{http.StatusBadRequest, http.StatusConflict, http.StatusUnprocessableEntity} {
+	for _, status := range []int{http.StatusBadRequest, http.StatusMethodNotAllowed, http.StatusConflict, http.StatusGone, http.StatusUnprocessableEntity} {
 		got := ClassifyHTTPFailure(DomainGitHub, status, "28", "", "", "validation failed", now)
 		if got.ErrorClass != ErrClassInvalidRequest {
 			t.Fatalf("HTTP %d ErrorClass = %q, want %q", status, got.ErrorClass, ErrClassInvalidRequest)
@@ -96,6 +96,25 @@ func TestClassifyHTTPFailure_Client4xxNotDependencyOutage_NEG05802(t *testing.T)
 		}
 		if got.RateLimitRemain == nil || *got.RateLimitRemain != 28 {
 			t.Fatalf("HTTP %d RateLimitRemain = %v, want 28", status, got.RateLimitRemain)
+		}
+	}
+
+	// GitHub secondary rate limit (403 with Retry-After or secondary rate limit body) must classify as rate_limited, not permission_denied.
+	gotSecRL := ClassifyHTTPFailure(DomainGitHub, http.StatusForbidden, "4990", "60", "", "You have exceeded a secondary rate limit", now)
+	if gotSecRL.ErrorClass != ErrClassRateLimited || gotSecRL.RetryAfterMS != 60_000 || !gotSecRL.IsDependencyOutage() {
+		t.Fatalf("HTTP 403 secondary rate limit mismatch: %+v", gotSecRL)
+	}
+	gotCF522 := ClassifyHTTPFailure(DomainGitHub, 522, "", "", "", "origin timed out", now)
+	if gotCF522.ErrorClass != ErrClassUpstream5xx || !gotCF522.Retryable || !gotCF522.IsDependencyOutage() {
+		t.Fatalf("HTTP 522 mismatch: %+v", gotCF522)
+	}
+	for _, transportErr := range []error{
+		errors.New("write tcp: broken pipe"),
+		errors.New("http2: client connection lost"),
+	} {
+		got := ClassifyTransportError(DomainGitHub, transportErr)
+		if got.ErrorClass != ErrClassNetworkUnreachable || !got.IsDependencyOutage() {
+			t.Fatalf("transport error %v mismatch: %+v", transportErr, got)
 		}
 	}
 

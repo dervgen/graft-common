@@ -273,7 +273,11 @@ func ClassifyHTTPFailure(domain string, status int, rateLimitRemaining, retryAft
 		f.ErrorClass = ErrClassAuthInvalid
 		f.Retryable = false
 		f.Hint = base + " credential was rejected (HTTP 401); rotate or re-enter the token"
-	case status == http.StatusTooManyRequests || (status == http.StatusForbidden && remPtr != nil && *remPtr == 0):
+	case status == http.StatusTooManyRequests ||
+		(status == http.StatusForbidden && ((remPtr != nil && *remPtr == 0) ||
+			strings.TrimSpace(retryAfter) != "" ||
+			strings.Contains(lowerBody, "secondary rate limit") ||
+			strings.Contains(lowerBody, "abuse detection"))):
 		f.ErrorClass = ErrClassRateLimited
 		f.Retryable = false
 		f.RetryAfterMS = ParseRetryAfterMS(retryAfter, rateLimitReset, now)
@@ -286,10 +290,6 @@ func ClassifyHTTPFailure(domain string, status int, rateLimitRemaining, retryAft
 		} else {
 			f.Hint = base + " denied access (HTTP 403); verify token scopes and repository allowlist"
 		}
-	case status == http.StatusBadRequest || status == http.StatusConflict || status == http.StatusUnprocessableEntity:
-		f.ErrorClass = ErrClassInvalidRequest
-		f.Retryable = false
-		f.Hint = base + " rejected the request (HTTP " + strconv.Itoa(status) + "); check parameters, repository state, or validation constraints"
 	case status == http.StatusNotFound:
 		f.ErrorClass = ErrClassNotFound
 		f.Retryable = false
@@ -298,7 +298,11 @@ func ClassifyHTTPFailure(domain string, status int, rateLimitRemaining, retryAft
 		f.ErrorClass = ErrClassProxyError
 		f.Retryable = false
 		f.Hint = "outbound HTTP proxy rejected authentication (HTTP 407); check proxy configuration"
-	case status == http.StatusInternalServerError || status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout:
+	case status >= http.StatusBadRequest && status <= 499:
+		f.ErrorClass = ErrClassInvalidRequest
+		f.Retryable = false
+		f.Hint = base + " rejected the request (HTTP " + strconv.Itoa(status) + "); check parameters, repository state, or validation constraints"
+	case status >= http.StatusInternalServerError && status <= 599:
 		f.ErrorClass = ErrClassUpstream5xx
 		f.Retryable = true
 		f.Hint = base + " returned a transient server error; safe read-only operations may retry with backoff"
@@ -394,7 +398,9 @@ func ClassifyTransportError(domain string, err error) FailureInfo {
 			strings.Contains(lower, "network is unreachable") ||
 			strings.Contains(lower, "host is unreachable") ||
 			strings.Contains(lower, "eof") ||
-			strings.Contains(lower, "connection reset") {
+			strings.Contains(lower, "connection reset") ||
+			strings.Contains(lower, "broken pipe") ||
+			strings.Contains(lower, "client connection lost") {
 			f.ErrorClass = ErrClassNetworkUnreachable
 			f.Retryable = true
 			f.Hint = base + " is unreachable from this machine; check network, VPN, or firewall rules"

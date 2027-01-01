@@ -100,7 +100,7 @@ const (
 	// RTCCloseRejectedByUser indicates the local machine owner explicitly rejected or disconnected an active WebRTC viewer session.
 	RTCCloseRejectedByUser = "rejected_by_user"
 
-	// DefaultAuditDBWarnBytes is the soft size warning threshold (96 MiB) for local agent.db (+WAL)
+	// DefaultAuditDBWarnBytes is the soft size warning threshold (96 MiB) for local agent.db (+WAL/+SHM)
 	// before approaching the 128 MiB storage cap.
 	DefaultAuditDBWarnBytes = 96 * 1024 * 1024
 )
