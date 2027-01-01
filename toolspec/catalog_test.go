@@ -36,6 +36,19 @@ func TestDefaultCatalogAndAnnotations(t *testing.T) {
 			if spec.Annotations.DestructiveHint == nil || !*spec.Annotations.DestructiveHint {
 				t.Fatalf("sandbox_manage should declare destructiveHint=true")
 			}
+			props, _ := spec.InputSchema["properties"].(map[string]any)
+			scopeProp, _ := props["scope"].(map[string]any)
+			enumVals, _ := scopeProp["enum"].([]string)
+			foundDup := false
+			for _, v := range enumVals {
+				if v == "duplicates" {
+					foundDup = true
+					break
+				}
+			}
+			if !foundDup {
+				t.Fatalf("sandbox_manage scope enum %v missing 'duplicates'", enumVals)
+			}
 			continue
 		}
 		if spec.Annotations.ReadOnlyHint == nil || !*spec.Annotations.ReadOnlyHint {

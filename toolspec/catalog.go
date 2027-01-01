@@ -236,7 +236,7 @@ func DefaultCatalog() []ToolSpec {
 					"include_disk":             map[string]any{"type": "boolean", "description": "When true in action='list', measure per-workspace disk bytes."},
 					"offset":                   map[string]any{"type": "integer", "description": "Zero-based pagination offset for action='list' (default 0)."},
 					"limit":                    map[string]any{"type": "integer", "description": "Maximum workspaces returned per page in action='list' (default 50, max 200)."},
-					"scope":                    map[string]any{"type": "string", "enum": []string{"auto", "expired", "merged", "idle", "clean", "orphans", "all"}, "description": "Reclamation scope for action='cleanup' (default 'auto': expired + merged + idle + orphans + old trash/snapshots)."},
+					"scope":                    map[string]any{"type": "string", "enum": []string{"auto", "expired", "merged", "idle", "clean", "orphans", "duplicates", "all"}, "description": "Reclamation scope for action='cleanup' (default 'auto': expired + merged + idle + orphans + duplicate baselines + old trash/snapshots)."},
 					"workspace_id":             map[string]any{"type": "string", "description": "Target workspace_id (ws_*) for delete, pin, unpin, or extend_ttl."},
 					"workspace_ids":            map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Explicit list of workspace_ids (ws_*) or workdir_ids (wd_*) for cleanup/delete."},
 					"workdir_id":               workdirIDProp,

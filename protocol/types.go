@@ -77,6 +77,8 @@ const (
 	MaxProjectsPerAgent = 128
 	// MaxWorkspacesPerAgent bounds workspace briefs advertised in an agent heartbeat.
 	MaxWorkspacesPerAgent = 512
+	// MaxWorktreesPerWorkdirBrief bounds child wt_* IDs projected on each workdir WorkspaceBrief.
+	MaxWorktreesPerWorkdirBrief = 16
 
 	// RTCDataChannelLabel names the ordered DTLS/SCTP DataChannel for direct task viewing.
 	RTCDataChannelLabel = "graft-tasks-v1"
@@ -240,14 +242,16 @@ type ProjectSummary struct {
 }
 
 // WorkspaceBrief carries non-sensitive metadata for routing and UI display.
+// For Kind == "workdir", Worktrees optionally lists active child worktree IDs (wt_*, capped at MaxWorktreesPerWorkdirBrief).
 type WorkspaceBrief struct {
-	ID          string `json:"id"`
-	Repo        string `json:"repo,omitempty"`
-	Branch      string `json:"branch,omitempty"`
-	Mode        string `json:"mode"`
-	Kind        string `json:"kind"`
-	Immutable   bool   `json:"immutable,omitempty"`
-	DirectMount bool   `json:"direct_mount,omitempty"`
+	ID          string   `json:"id"`
+	Repo        string   `json:"repo,omitempty"`
+	Branch      string   `json:"branch,omitempty"`
+	Mode        string   `json:"mode"`
+	Kind        string   `json:"kind"`
+	Worktrees   []string `json:"worktrees,omitempty"`
+	Immutable   bool     `json:"immutable,omitempty"`
+	DirectMount bool     `json:"direct_mount,omitempty"`
 }
 
 // HelloEvent is emitted immediately upon SSE connection for cap_ver >= 2 clients.
