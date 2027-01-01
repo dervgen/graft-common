@@ -99,6 +99,10 @@ const (
 	RTCCodeRemoteViewDisabled = "remote_view_disabled"
 	// RTCCloseRejectedByUser indicates the local machine owner explicitly rejected or disconnected an active WebRTC viewer session.
 	RTCCloseRejectedByUser = "rejected_by_user"
+
+	// DefaultAuditDBWarnBytes is the soft size warning threshold (96 MiB) for local agent.db (+WAL)
+	// before approaching the 128 MiB storage cap.
+	DefaultAuditDBWarnBytes = 96 * 1024 * 1024
 )
 
 // Plugin scopes granted to gplg1_* device tokens.
@@ -297,6 +301,7 @@ type AgentSummary struct {
 	UserID               string                      `json:"user_id"`
 	Name                 string                      `json:"name"`
 	LastDisconnectReason string                      `json:"last_disconnect_reason,omitempty"`
+	DisconnectCause      string                      `json:"disconnect_cause,omitempty"`
 	CommandProfiles      []string                    `json:"command_profiles,omitempty"`
 	Workspaces           []WorkspaceBrief            `json:"workspaces,omitempty"`
 	CapabilitiesExt      []string                    `json:"capabilities_ext,omitempty"`
@@ -318,6 +323,7 @@ type AgentSummary struct {
 	CapVer               int                         `json:"cap_ver,omitempty"`
 	RTTMillis            int64                       `json:"rtt_ms,omitempty"`
 	ClockSkewMS          int64                       `json:"clock_skew_ms,omitempty"`
+	AuditDBBytes         int64                       `json:"audit_db_bytes,omitempty"`
 	Capabilities         AgentCapabilities           `json:"capabilities"`
 	Ephemeral            bool                        `json:"ephemeral,omitempty"`
 }
@@ -379,6 +385,7 @@ type AgentHeartbeatRequest struct {
 	ConfigSnapshotJSON  string                      `json:"config_snapshot_json,omitempty"`
 	SealingPubkey       string                      `json:"sealing_pubkey,omitempty"`
 	Name                string                      `json:"name,omitempty"`
+	DisconnectCause     string                      `json:"disconnect_cause,omitempty"`
 	RunState            AgentRunState               `json:"run_state,omitempty"`
 	HealthSnapshot      []HealthSnapshotItem        `json:"health_snapshot,omitempty"`
 	PluginTools         []PluginToolSummary         `json:"plugin_tools,omitempty"`
@@ -400,6 +407,7 @@ type AgentHeartbeatRequest struct {
 	LocalPolicyRevision int64                       `json:"local_policy_revision,omitempty"`
 	FreeDiskBytes       uint64                      `json:"free_disk_bytes,omitempty"`
 	AppliedConfigRev    int64                       `json:"applied_config_rev,omitempty"`
+	AuditDBBytes        int64                       `json:"audit_db_bytes,omitempty"`
 	Capabilities        AgentCapabilities           `json:"capabilities"`
 	BeaconMode          bool                        `json:"beacon_mode,omitempty"`
 }
