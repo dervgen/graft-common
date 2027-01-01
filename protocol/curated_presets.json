@@ -5,145 +5,169 @@
       "id": "playwright",
       "name": "Playwright Browser MCP",
       "category": "browser",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["vibe_coding"]
     },
     {
       "id": "chrome-devtools",
       "name": "Chrome DevTools MCP",
       "category": "browser",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["vibe_coding"]
     },
     {
       "id": "blender",
       "name": "Blender MCP (ahujasid/blender-mcp)",
       "category": "dcc-3d",
-      "default_max_tier": "C"
+      "default_max_tier": "C",
+      "bundles": ["3d_studio"]
     },
     {
       "id": "unity",
       "name": "Unity Editor MCP (CoplayDev/unity-mcp)",
       "category": "game-engine",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["3d_studio", "vibe_coding"]
     },
     {
       "id": "unreal",
       "name": "Unreal Engine MCP (chongdashu/unreal-mcp)",
       "category": "game-engine",
-      "default_max_tier": "C"
+      "default_max_tier": "C",
+      "bundles": ["3d_studio", "vibe_coding"]
     },
     {
       "id": "godot",
       "name": "Godot MCP (Coding-Solo/godot-mcp)",
       "category": "game-engine",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["3d_studio", "vibe_coding"]
     },
     {
       "id": "houdini",
       "name": "SideFX Houdini MCP (healkeiser/fxhoudinimcp)",
       "category": "dcc-3d",
-      "default_max_tier": "C"
+      "default_max_tier": "C",
+      "bundles": ["3d_studio"]
     },
     {
       "id": "forgekit",
       "name": "ForgeKit 3D Modeling & Rigging MCP (@dervgen/forgekit-mcp-server)",
       "category": "dcc-3d",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["3d_studio"]
     },
     {
       "id": "comfyui",
       "name": "ComfyUI MCP (miller-joe/comfyui-mcp)",
       "category": "aigc",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["3d_studio", "vibe_coding"]
     },
     {
       "id": "context7",
       "name": "Context7 Docs MCP (@upstash/context7-mcp)",
       "category": "docs",
-      "default_max_tier": "A"
+      "default_max_tier": "A",
+      "bundles": ["vibe_coding"]
     },
     {
       "id": "postgres",
       "name": "PostgreSQL MCP (Read-Only Default)",
       "category": "database",
-      "default_max_tier": "A"
+      "default_max_tier": "A",
+      "bundles": ["vibe_coding"]
     },
     {
       "id": "sqlite",
       "name": "SQLite MCP (mcp-server-sqlite)",
       "category": "database",
-      "default_max_tier": "A"
+      "default_max_tier": "A",
+      "bundles": ["vibe_coding"]
     },
     {
       "id": "figma",
       "name": "Figma Context MCP (GLips/Figma-Context-MCP)",
       "category": "design",
-      "default_max_tier": "A"
+      "default_max_tier": "A",
+      "bundles": ["vibe_coding"]
     },
     {
       "id": "stitch",
       "name": "Google Stitch MCP (https://stitch.googleapis.com/mcp)",
       "category": "design",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["vibe_coding"]
     },
     {
       "id": "meshy",
       "name": "Meshy 3D MCP (@meshy-ai/meshy-mcp-server)",
       "category": "aigc",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["3d_studio"]
     },
     {
       "id": "tripo",
       "name": "Tripo 3D MCP (Tripo-Developer/tripo-mcp)",
       "category": "aigc",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["3d_studio"]
     },
     {
       "id": "notion",
       "name": "Notion MCP (@notionhq/notion-mcp-server)",
       "category": "productivity",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["vibe_coding"]
     },
     {
       "id": "linear",
       "name": "Linear MCP (https://mcp.linear.app/mcp)",
       "category": "productivity",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["vibe_coding"]
     },
     {
       "id": "jira",
       "name": "Jira & Confluence MCP (sooperset/mcp-atlassian)",
       "category": "productivity",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["vibe_coding"]
     },
     {
       "id": "obsidian",
       "name": "Obsidian Local REST API MCP (mcp-obsidian)",
       "category": "knowledge",
-      "default_max_tier": "A"
+      "default_max_tier": "A",
+      "bundles": ["vibe_coding"]
     },
     {
       "id": "gdrive",
       "name": "Google Drive MCP (Bundled rclone)",
       "category": "cloud-storage",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["3d_studio", "vibe_coding"]
     },
     {
       "id": "gcp",
       "name": "Google Cloud Compute MCP (Bundled gcloud)",
       "category": "cloud-compute",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["vibe_coding", "cloud_compute"]
     },
     {
       "id": "colab",
       "name": "Google Colab GPU MCP (Bundled remoterun)",
       "category": "cloud-gpu",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["vibe_coding", "cloud_compute"]
     },
     {
       "id": "castra",
       "name": "Castra Compute & Job Control Plane MCP",
       "category": "cloud-compute",
-      "default_max_tier": "B"
+      "default_max_tier": "B",
+      "bundles": ["vibe_coding", "cloud_compute"]
     }
   ]
 }
