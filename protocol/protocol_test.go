@@ -195,3 +195,47 @@ func TestCallRequestJSONRoundTrip(t *testing.T) {
 		t.Fatalf("round-trip mismatch: %+v vs %+v", got, orig)
 	}
 }
+
+func TestHeartbeatAndSummaryDiagFieldsRoundTrip(t *testing.T) {
+	hb := AgentHeartbeatRequest{
+		Version:         "1.20.7",
+		AuditDBBytes:    104 * 1024 * 1024,
+		DisconnectCause: "watchdog_timeout",
+	}
+	raw, err := json.Marshal(hb)
+	if err != nil {
+		t.Fatalf("marshal heartbeat failed: %v", err)
+	}
+	var gotHB AgentHeartbeatRequest
+	if err := json.Unmarshal(raw, &gotHB); err != nil {
+		t.Fatalf("unmarshal heartbeat failed: %v", err)
+	}
+	if gotHB.AuditDBBytes != hb.AuditDBBytes || gotHB.DisconnectCause != hb.DisconnectCause {
+		t.Fatalf("heartbeat diag round-trip mismatch: %+v vs %+v", gotHB, hb)
+	}
+
+	emptyRaw, err := json.Marshal(AgentSummary{ID: "agt_0123456789ab"})
+	if err != nil {
+		t.Fatalf("marshal empty summary failed: %v", err)
+	}
+	if strings.Contains(string(emptyRaw), "audit_db_bytes") || strings.Contains(string(emptyRaw), "disconnect_cause") {
+		t.Fatalf("expected omitempty for zero diag fields, got %s", string(emptyRaw))
+	}
+
+	sum := AgentSummary{
+		ID:              "agt_0123456789ab",
+		AuditDBBytes:    DefaultAuditDBWarnBytes,
+		DisconnectCause: "upstream_eof",
+	}
+	sumRaw, err := json.Marshal(sum)
+	if err != nil {
+		t.Fatalf("marshal summary failed: %v", err)
+	}
+	var gotSum AgentSummary
+	if err := json.Unmarshal(sumRaw, &gotSum); err != nil {
+		t.Fatalf("unmarshal summary failed: %v", err)
+	}
+	if gotSum.AuditDBBytes != sum.AuditDBBytes || gotSum.DisconnectCause != sum.DisconnectCause {
+		t.Fatalf("summary diag round-trip mismatch: %+v vs %+v", gotSum, sum)
+	}
+}

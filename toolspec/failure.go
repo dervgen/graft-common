@@ -33,6 +33,7 @@ const (
 	ErrClassAuthInvalid        = "auth_invalid"
 	ErrClassRateLimited        = "rate_limited"
 	ErrClassPermissionDenied   = "permission_denied"
+	ErrClassInvalidRequest     = "invalid_request"
 	ErrClassNotFound           = "not_found"
 	ErrClassProxyError         = "proxy_error"
 	ErrClassCaptivePortal      = "captive_portal"
@@ -77,6 +78,7 @@ var (
 		ErrClassAuthInvalid:        true,
 		ErrClassRateLimited:        true,
 		ErrClassPermissionDenied:   true,
+		ErrClassInvalidRequest:     true,
 		ErrClassNotFound:           true,
 		ErrClassProxyError:         true,
 		ErrClassCaptivePortal:      true,
@@ -284,6 +286,10 @@ func ClassifyHTTPFailure(domain string, status int, rateLimitRemaining, retryAft
 		} else {
 			f.Hint = base + " denied access (HTTP 403); verify token scopes and repository allowlist"
 		}
+	case status == http.StatusBadRequest || status == http.StatusConflict || status == http.StatusUnprocessableEntity:
+		f.ErrorClass = ErrClassInvalidRequest
+		f.Retryable = false
+		f.Hint = base + " rejected the request (HTTP " + strconv.Itoa(status) + "); check parameters, repository state, or validation constraints"
 	case status == http.StatusNotFound:
 		f.ErrorClass = ErrClassNotFound
 		f.Retryable = false
@@ -304,6 +310,44 @@ func ClassifyHTTPFailure(domain string, status int, rateLimitRemaining, retryAft
 		f.Hint = base + " returned an unexpected HTTP status"
 	}
 	return f.Sanitize()
+}
+
+// IsDependencyOutage reports whether the failure represents an external dependency,
+// credential, rate-limit, proxy, or transport outage that should degrade dependency
+// health tracking. Client-side business errors (HTTP 400/404/409/422) return false.
+func (f FailureInfo) IsDependencyOutage() bool {
+	switch strings.ToLower(strings.TrimSpace(f.ErrorClass)) {
+	case ErrClassAuthInvalid,
+		ErrClassPermissionDenied,
+		ErrClassRateLimited,
+		ErrClassProxyError,
+		ErrClassCaptivePortal,
+		ErrClassNetworkUnreachable,
+		ErrClassTLSError,
+		ErrClassTimeout,
+		ErrClassUpstream5xx:
+		return true
+	case ErrClassInvalidRequest,
+		ErrClassNotFound,
+		ErrClassHostPolicyBlocked,
+		ErrClassQuotaExceeded,
+		ErrClassPaused,
+		ErrClassPendingApproval:
+		return false
+	}
+	switch f.HTTPStatus {
+	case http.StatusUnauthorized,
+		http.StatusForbidden,
+		http.StatusProxyAuthRequired,
+		http.StatusTooManyRequests:
+		return true
+	case http.StatusBadRequest,
+		http.StatusNotFound,
+		http.StatusConflict,
+		http.StatusUnprocessableEntity:
+		return false
+	}
+	return f.HTTPStatus >= http.StatusInternalServerError && f.HTTPStatus <= 599
 }
 
 // ClassifyTransportError maps a Go HTTP/net/TLS error into a structured FailureInfo.

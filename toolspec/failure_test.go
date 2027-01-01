@@ -80,6 +80,69 @@ func TestClassifyHTTPFailure(t *testing.T) {
 	}
 }
 
+func TestClassifyHTTPFailure_Client4xxNotDependencyOutage_NEG05802(t *testing.T) {
+	now := time.Date(2027, 1, 1, 8, 45, 31, 0, time.UTC)
+
+	for _, status := range []int{http.StatusBadRequest, http.StatusConflict, http.StatusUnprocessableEntity} {
+		got := ClassifyHTTPFailure(DomainGitHub, status, "28", "", "", "validation failed", now)
+		if got.ErrorClass != ErrClassInvalidRequest {
+			t.Fatalf("HTTP %d ErrorClass = %q, want %q", status, got.ErrorClass, ErrClassInvalidRequest)
+		}
+		if got.Retryable {
+			t.Fatalf("HTTP %d Retryable = true, want false", status)
+		}
+		if got.IsDependencyOutage() {
+			t.Fatalf("HTTP %d IsDependencyOutage() = true, want false", status)
+		}
+		if got.RateLimitRemain == nil || *got.RateLimitRemain != 28 {
+			t.Fatalf("HTTP %d RateLimitRemain = %v, want 28", status, got.RateLimitRemain)
+		}
+	}
+
+	got404 := ClassifyHTTPFailure(DomainGitHub, http.StatusNotFound, "4999", "", "", "not found", now)
+	if got404.ErrorClass != ErrClassNotFound || got404.IsDependencyOutage() {
+		t.Fatalf("HTTP 404 mismatch: %+v", got404)
+	}
+
+	outageStatuses := []struct {
+		status    int
+		remaining string
+		body      string
+		wantClass string
+	}{
+		{http.StatusUnauthorized, "", "bad credentials", ErrClassAuthInvalid},
+		{http.StatusForbidden, "4999", "forbidden", ErrClassPermissionDenied},
+		{http.StatusForbidden, "0", "rate limit exceeded", ErrClassRateLimited},
+		{http.StatusProxyAuthRequired, "", "proxy auth", ErrClassProxyError},
+		{http.StatusTooManyRequests, "0", "too many requests", ErrClassRateLimited},
+		{http.StatusInternalServerError, "", "internal error", ErrClassUpstream5xx},
+		{http.StatusBadGateway, "", "bad gateway", ErrClassUpstream5xx},
+		{http.StatusServiceUnavailable, "", "unavailable", ErrClassUpstream5xx},
+		{http.StatusGatewayTimeout, "", "timeout", ErrClassUpstream5xx},
+		{http.StatusOK, "", "<!doctype html><html>captive portal</html>", ErrClassCaptivePortal},
+	}
+	for _, tc := range outageStatuses {
+		got := ClassifyHTTPFailure(DomainGitHub, tc.status, tc.remaining, "", "", tc.body, now)
+		if got.ErrorClass != tc.wantClass {
+			t.Fatalf("HTTP %d ErrorClass = %q, want %q", tc.status, got.ErrorClass, tc.wantClass)
+		}
+		if !got.IsDependencyOutage() {
+			t.Fatalf("HTTP %d (%s) IsDependencyOutage() = false, want true", tc.status, got.ErrorClass)
+		}
+	}
+
+	for _, err := range []error{
+		context.DeadlineExceeded,
+		x509.UnknownAuthorityError{},
+		errors.New("dial tcp: lookup api.github.com: no such host"),
+	} {
+		got := ClassifyTransportError(DomainGitHub, err)
+		if !got.IsDependencyOutage() {
+			t.Fatalf("transport error %v (%s) IsDependencyOutage() = false, want true", err, got.ErrorClass)
+		}
+	}
+}
+
 func TestClassifyTransportAndGitStderr(t *testing.T) {
 	if got := ClassifyTransportError(DomainGitHub, context.DeadlineExceeded); got.ErrorClass != ErrClassTimeout || !got.Retryable {
 		t.Fatalf("timeout mismatch: %+v", got)
