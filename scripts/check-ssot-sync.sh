@@ -87,6 +87,10 @@ check_contains "AGENTS.md" "**${tool_count} core tools**" "AGENTS tool count"
 check_contains "AGENTS.md" "**${err_count} \`ErrorCode\` constants**" "AGENTS ErrorCode count"
 check_contains "README.md" "(${tool_count} core tools)" "README tool count"
 check_contains "README.md" "(${err_count} codes)" "README ErrorCode count"
+check_contains "docs/core-handbook.md" "${pkg_count} 大 Go 核心包" "core-handbook package count"
+check_contains "docs/core-handbook.md" "${tool_count} 个核心 MCP 工具" "core-handbook tool count"
+check_contains "docs/core-handbook.md" "${preset_count} 个内置客户端预置" "core-handbook preset count"
+check_contains "docs/core-handbook.md" "${err_count} 个结构化 \`ErrorCode\`" "core-handbook ErrorCode count"
 
 for pkg in "${pkg_dirs[@]}"; do
   check_contains "AGENTS.md" "| \`${pkg}\` |" "AGENTS package ${pkg}"

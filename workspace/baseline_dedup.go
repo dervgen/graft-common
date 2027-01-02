@@ -10,15 +10,16 @@ import (
 // BaselineDedupGroup describes a set of duplicate baseline workspaces sharing
 // the same normalized repository identity and branch/ref key.
 type BaselineDedupGroup struct {
-	MergedExpiresAt   time.Time      `json:"merged_expires_at,omitzero"`
-	RepoKey           string         `json:"repo_key"`
-	Branch            string         `json:"branch"`
-	CanonicalID       string         `json:"canonical_id"`
-	MergedMode        PermissionMode `json:"merged_mode"`
-	MergedForkCeiling PermissionMode `json:"merged_fork_ceiling"`
-	RedundantIDs      []string       `json:"redundant_ids,omitempty"`
-	ProtectedPinned   []string       `json:"protected_pinned,omitempty"`
-	SkippedActiveRefs []string       `json:"skipped_active_refs,omitempty"`
+	MergedExpiresAt    time.Time      `json:"merged_expires_at,omitzero"`
+	RepoKey            string         `json:"repo_key"`
+	Branch             string         `json:"branch"`
+	CanonicalID        string         `json:"canonical_id"`
+	MergedMode         PermissionMode `json:"merged_mode"`
+	MergedForkCeiling  PermissionMode `json:"merged_fork_ceiling"`
+	RedundantIDs       []string       `json:"redundant_ids,omitempty"`
+	ProtectedPinned    []string       `json:"protected_pinned,omitempty"`
+	SkippedActiveRefs  []string       `json:"skipped_active_refs,omitempty"`
+	MergedNeverExpires bool           `json:"merged_never_expires,omitempty"`
 }
 
 // BaselineDedupPlan is the deterministic, zero-I/O deduplication plan produced
@@ -204,6 +205,7 @@ func PlanBaselineDeduplication(all []Workspace, referencedIDs map[string]bool) B
 		mergedMode := canonical.Mode
 		mergedCeiling := canonical.EffectiveForkCeiling()
 		mergedExpiresAt := canonical.ExpiresAt
+		mergedNeverExpires := canonical.ExpiresAt.IsZero()
 
 		group := BaselineDedupGroup{
 			RepoKey:     k.repoKey,
@@ -214,7 +216,10 @@ func PlanBaselineDeduplication(all []Workspace, referencedIDs map[string]bool) B
 		for _, dup := range sorted[1:] {
 			mergedMode = higherPermissionMode(mergedMode, dup.Mode)
 			mergedCeiling = higherPermissionMode(mergedCeiling, dup.EffectiveForkCeiling())
-			if !mergedExpiresAt.IsZero() && !dup.ExpiresAt.IsZero() && dup.ExpiresAt.After(mergedExpiresAt) {
+			if dup.ExpiresAt.IsZero() {
+				mergedNeverExpires = true
+				mergedExpiresAt = time.Time{}
+			} else if !mergedNeverExpires && !mergedExpiresAt.IsZero() && dup.ExpiresAt.After(mergedExpiresAt) {
 				mergedExpiresAt = dup.ExpiresAt
 			}
 			switch {
@@ -230,6 +235,7 @@ func PlanBaselineDeduplication(all []Workspace, referencedIDs map[string]bool) B
 		group.MergedMode = mergedMode
 		group.MergedForkCeiling = mergedCeiling
 		group.MergedExpiresAt = mergedExpiresAt
+		group.MergedNeverExpires = mergedNeverExpires
 		sort.Strings(group.ProtectedPinned)
 		sort.Strings(group.SkippedActiveRefs)
 		sort.Strings(group.RedundantIDs)
