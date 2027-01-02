@@ -1,11 +1,11 @@
 # Agent Guidelines — graft-common
 
-> **Project**: `github.com/dervgen/graft-common` — Apache-2.0 Graft domain contract module (Go `1.27.4`), depending exclusively on `github.com/dervgen/solum/core` (zero third-party external dependencies), consumed by `dervgen/graft-server` (`graft-console`) and `dervgen/graft-client` (`graft-agent`).
+> **Project**: `github.com/dervgen/graft-common` — Apache-2.0 Graft domain contract module (Go `1.27.5`), depending exclusively on `github.com/dervgen/solum/core` (zero third-party external dependencies), consumed by `dervgen/graft-server` (`graft-console`) and `dervgen/graft-client` (`graft-agent`).
 > **Core Handbook & Review Skill**: [docs/core-handbook.md](docs/core-handbook.md) · [.agents/skills/graft-common-review/SKILL.md](.agents/skills/graft-common-review/SKILL.md)
 
 ## 1. Design Philosophy & Hard Boundaries
 
-- **Domain Contracts on `solum/core` Only (`go 1.27.4`)**: `go.mod` may only require `github.com/dervgen/solum/core` (which itself has zero external dependencies). Never introduce third-party Go modules, database drivers, HTTP frameworks, or heavy SDKs here. Generic OS/crypto/HTTP/clock/redaction primitives belong in `github.com/dervgen/solum/core`.
+- **Domain Contracts on `solum/core` Only (`go 1.27.5`)**: `go.mod` may only require `github.com/dervgen/solum/core` (which itself has zero external dependencies). Never introduce third-party Go modules, database drivers, HTTP frameworks, or heavy SDKs here. Generic OS/crypto/HTTP/clock/redaction primitives belong in `github.com/dervgen/solum/core`.
 - **Strictly Graft Domain Contracts**: Never import or reference `graft-server`, `graft-client`, internal control-plane paths, private module paths, or private infrastructure IPs/secrets. Control-plane-specific behavior (such as private route normalization) must stay injected via callbacks/options (e.g., `solum/core/metrics.HTTPOptions.RouteNormalizer`).
 - **Apache-2.0 Open-Source Hygiene**: Every file, comment, test fixture, and commit must be safe for public Apache-2.0 distribution. Never commit tokens, private keys, internal IPs, or proprietary test payloads.
 - **Cross-Platform Purity**: Keep core code portable across `linux`, `darwin`, and `windows` (`CGO_ENABLED=0`). Isolate OS-specific syscalls behind build-tagged `*_unix.go`, `*_linux.go`, `*_windows.go`, and `*_other.go` files.

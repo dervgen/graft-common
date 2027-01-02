@@ -1,6 +1,6 @@
 # graft-common
 
-Apache-2.0 Graft domain contract packages (`go 1.27.4`) for [`graft-server`](https://github.com/dervgen/graft-server) (`graft-console`) and [`graft-client`](https://github.com/dervgen/graft-client) (`graft-agent`), depending exclusively on zero-dependency [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
+Apache-2.0 Graft domain contract packages (`go 1.27.5`) for [`graft-server`](https://github.com/dervgen/graft-server) (`graft-console`) and [`graft-client`](https://github.com/dervgen/graft-client) (`graft-agent`), depending exclusively on zero-dependency [`github.com/dervgen/solum/core`](https://github.com/dervgen/solum).
 
 > Contributor guidelines live in [CONTRIBUTING.md](CONTRIBUTING.md); AI agent rules live in [AGENTS.md](AGENTS.md).
 

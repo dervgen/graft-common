@@ -1,6 +1,6 @@
 # ═══ DervGen Go Linter SSOT — config/golangci.yml (v2) ═══
 # Single Source of Truth for all DervGen Go repositories (PLAN-0120 / RFC 0076).
-# Compatible with golangci-lint v2.15.0 and Go 1.27.4.
+# Compatible with golangci-lint v2.15.0 and Go 1.27.5.
 version: "2"
 
 run:

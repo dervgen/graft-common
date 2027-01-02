@@ -11,7 +11,7 @@ related_repos: [graft-common, solum, graft-server, graft-client, graft-test, som
 
 # `graft-common` 架构设计文档（Layer 1 · Graft 家族公共契约与设计令牌库）
 
-> **定位**：Graft 家族（`graft-server` / `graft-client` / `graft-test` / `somlab-site`）共享的 **Apache-2.0 开源公共契约与 UI 设计令牌唯一真值源（SSOT）**，基于 Go `1.27.4` 与 `CGO_ENABLED=0` 跨平台构建。
+> **定位**：Graft 家族（`graft-server` / `graft-client` / `graft-test` / `somlab-site`）共享的 **Apache-2.0 开源公共契约与 UI 设计令牌唯一真值源（SSOT）**，基于 Go `1.27.5` 与 `CGO_ENABLED=0` 跨平台构建。
 > **核心手册**：[`docs/core-handbook.md`](docs/core-handbook.md) · **专属 Review 技能**：[`.agents/skills/graft-common-review/SKILL.md`](.agents/skills/graft-common-review/SKILL.md)
 
 ---
@@ -24,7 +24,7 @@ related_repos: [graft-common, solum, graft-server, graft-client, graft-test, som
 Upstream  : solum/core (唯一允许的外部 Go 依赖 · 零其他三方库)
                │
                ▼
-Layer 1   : graft-common (Apache-2.0 · Go 1.27.4 · CGO_ENABLED=0)
+Layer 1   : graft-common (Apache-2.0 · Go 1.27.5 · CGO_ENABLED=0)
               ├── 7 大 Go 包     : configspec / mcpscope / nodelabels / protocol / redact / toolspec / workspace
               └── 令牌生成中枢   : design-tokens/tokens.json + gen-tokens.mjs
                │
