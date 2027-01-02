@@ -167,4 +167,46 @@ func TestPlanBaselineDeduplicationCanonicalElectionAndMonotonicBounds(t *testing
 	if !srvGroup.MergedExpiresAt.Equal(now.Add(48 * time.Hour)) {
 		t.Fatalf("MergedExpiresAt = %v, want %v", srvGroup.MergedExpiresAt, now.Add(48*time.Hour))
 	}
+	if srvGroup.MergedNeverExpires {
+		t.Fatalf("MergedNeverExpires = true for finite-TTL group, want false")
+	}
+}
+
+func TestPlanBaselineDeduplicationNeverExpiresMonotonicUpgrade(t *testing.T) {
+	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	all := []Workspace{
+		{
+			ID:          "ws_exec_finite",
+			Kind:        KindBaseline,
+			RepoURL:     "https://github.com/dervgen/graft-server",
+			Branch:      "main",
+			Mode:        ModeExec,
+			ForkCeiling: ModeExec,
+			ExpiresAt:   now.Add(24 * time.Hour),
+		},
+		{
+			ID:          "ws_read_forever",
+			Kind:        KindBaseline,
+			RepoURL:     "https://github.com/dervgen/graft-server.git",
+			Branch:      "main",
+			Mode:        ModeRead,
+			ForkCeiling: ModeRead,
+			// Zero ExpiresAt => never expires.
+		},
+	}
+
+	plan := PlanBaselineDeduplication(all, nil)
+	if len(plan.Groups) != 1 {
+		t.Fatalf("expected 1 group, got %d", len(plan.Groups))
+	}
+	grp := plan.Groups[0]
+	if grp.CanonicalID != "ws_exec_finite" {
+		t.Fatalf("CanonicalID = %q, want ws_exec_finite", grp.CanonicalID)
+	}
+	if !grp.MergedNeverExpires || !grp.MergedExpiresAt.IsZero() {
+		t.Fatalf("expected MergedNeverExpires=true and zero MergedExpiresAt, got never=%v exp=%v", grp.MergedNeverExpires, grp.MergedExpiresAt)
+	}
+	if !slices.Equal(grp.RedundantIDs, []string{"ws_read_forever"}) {
+		t.Fatalf("RedundantIDs = %v, want [ws_read_forever]", grp.RedundantIDs)
+	}
 }

@@ -1,6 +1,7 @@
 # Agent Guidelines — graft-common
 
 > **Project**: `github.com/dervgen/graft-common` — Apache-2.0 Graft domain contract module (Go `1.27.4`), depending exclusively on `github.com/dervgen/solum/core` (zero third-party external dependencies), consumed by `dervgen/graft-server` (`graft-console`) and `dervgen/graft-client` (`graft-agent`).
+> **Core Handbook & Review Skill**: [docs/core-handbook.md](docs/core-handbook.md) · [.agents/skills/graft-common-review/SKILL.md](.agents/skills/graft-common-review/SKILL.md)
 
 ## 1. Design Philosophy & Hard Boundaries
 
