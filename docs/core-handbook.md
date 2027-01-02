@@ -11,7 +11,7 @@ related_repos: [solum, graft-server, graft-client, graft-test, somlab-site]
 
 # `graft-common` 核心架构与工程手册 (`core-handbook`)
 
-> 本手册沉淀 `graft-common`（Layer 1，Apache-2.0 开源公共契约与设计令牌库，Go `1.27.4` `CGO_ENABLED=0`）的核心概念、铁律规则、隐含约定与端到端核心流程，作为 Graft 家族联调与 `graft-common-review` 零信任审查的单一事实来源（SSOT）。
+> 本手册沉淀 `graft-common`（Layer 1，Apache-2.0 开源公共契约与设计令牌库，Go `1.27.5` `CGO_ENABLED=0`）的核心概念、铁律规则、隐含约定与端到端核心流程，作为 Graft 家族联调与 `graft-common-review` 零信任审查的单一事实来源（SSOT）。
 
 ## 1. 核心概念
 
